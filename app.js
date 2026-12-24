@@ -208,7 +208,7 @@ function overview(){
  </div>`;
 }
 function goalList(){
- return db.goals.map((g,i)=>meter(g.name,g.a,g.target,'goal('+i+')',true)).join('')||empty('Set aside money for a goal.')
+ return db.goals.map((g,i)=>meter(g.name,g.a,g.target,'goal('+i+')',true,goalPace(g))).join('')||empty('Set aside money for a goal.')
 }
 function savings(){
  modal('Savings goals',`<div class="walletTotal">${sprite('pouch')}<b>${money(calc().saved)}</b></div>
@@ -256,8 +256,8 @@ function math(){
  <p>The daily suggestion divides the smaller of available funds and remaining weekly budget across ${s.remaining} day${s.remaining===1?'':'s'}, including today. Your remaining daily limit also applies. Category limits are tracked separately.</p>${btn('Edit spending limits','budgets()','pale')}</div>`;
 }
 function breakdown(){modal('Balance breakdown',math())}
-function meter(label,a,b,act,goal=false){
- const over=a>b&&!goal;return `<button class="budget" onclick="${act}"><span class="spread"><span>${esc(label)}</span><small class="${over?'red':''}">${money(a)} / ${money(b)}</small></span><div class="bar"><div style="width:${Math.min(100,100*a/b)}%;background:${over?'#bd4625':goal?'#738353':'#d48242'}"></div></div></button>`;
+function meter(label,a,b,act,goal=false,caption=''){
+ const over=a>b&&!goal;return `<button class="budget" onclick="${act}"><span class="spread"><span>${esc(label)}</span><small class="${over?'red':''}">${money(a)} / ${money(b)}</small></span><div class="bar"><div style="width:${Math.min(100,100*a/b)}%;background:${over?'#bd4625':goal?'#738353':'#d48242'}"></div></div>${caption?'<small class="pace">'+esc(caption)+'</small>':''}</button>`;
 }
 function planner(){
  let {s,now,used}=stats();return `<div class="grid"><div class="col">
@@ -325,7 +325,7 @@ function modal(title,body,action,fn,extra=''){
  // Keep the active form above the Safari keyboard.
  dlg.onfocusin=e=>{if(e.target.matches('input,select'))setTimeout(()=>{if(document.activeElement===e.target)e.target.scrollIntoView({block:'nearest'})},220)};
 }
-function setup(){
+function setup(resumeGoal=false){
  const d=demo?{...blank(),deductMetrobank:db.deductMetrobank!==false}:clone();
  modal(demo?'Start my tracker':'Opening balances',
  note(demo?'Sample entries will disappear. Only enter balances, never account numbers or passwords. Your entries stay in this browser.':'These are starting amounts. All recorded transactions will still apply.')+
@@ -335,7 +335,9 @@ function setup(){
  d.open=all.map((_,i)=>amount('o'+i));d.name=val('name');
  const starting=demo;
  if(starting){d.week=amount('week');d.start=days.indexOf(val('first'));demo=false;page=0;filter='';period='All dates'}
- if(!commit(d,starting?'Your tracker is ready':'Opening balances updated',!starting)&&starting)demo=true;
+ if(commit(d,starting?'Your tracker is ready':'Opening balances updated',!starting)){
+  if(resumeGoal)openGoalShortcut();
+ }else if(starting)demo=true;
  });
 }
 function budgets(){
@@ -347,12 +349,49 @@ function budgets(){
 function dropItem(key,i){
  const d=clone();const [deleted]=d[key].splice(i,1);commit(d,deleted.type==='Debt payment'?'Removed · Check the next due date in Wallets':'Removed')
 }
-function goal(i=-1){
- const g=db.goals[i]||{};modal('Savings goal',input('Name','name',g.name,'required maxlength="45" placeholder="Emergency fund"')+num('Target','target',g.target,true)+num('Total set aside','a',g.a)+note('Update the total to add or release savings. This amount stays in your wallets.'),'Save goal',()=>{
- const d=clone();if(!val('name'))return error('Give your goal a name.');
- d.goals[i<0?d.goals.length:i]={name:val('name'),target:amount('target'),a:amount('a')};
- commit(d,'Savings goal updated')
- },i<0?'':btn('Remove goal',"dropItem('goals',"+i+")",'danger'))
+function validGoalDate(value){
+ return typeof value==='string'&&/^\d{4}-\d\d-\d\d$/.test(value)&&
+  Number.isFinite(+date(value))&&shift(value,0)===value;
+}
+function goalPace(g,from=today()){
+ if(!validGoalDate(g.by))return '';
+ const stamp=pretty(g.by,{month:'short',day:'numeric',year:'numeric'});
+ const left=g.target-g.a;
+ if(left<=0)return stamp+' · Goal reached';
+ const daysLeft=(date(g.by)-date(from))/86400000;
+ if(daysLeft<0)return stamp+' · Target date passed';
+ if(daysLeft===0)return 'Due today · '+money(left)+' left';
+ // One contribution today, then every seven days through the target date.
+ const weeks=1+Math.floor(daysLeft/7);
+ return 'By '+stamp+' · '+money(Math.ceil(left/weeks))+(weeks===1?' left': ' per week');
+}
+function updateGoalPace(){
+ const g={target:amount('target'),a:amount('a'),by:val('by')};
+ const output=$('pace');
+ output.textContent=g.target>0?goalPace(g):'';
+ output.hidden=!output.textContent;
+}
+function goal(i=-1,suggestion={}){
+ const g=db.goals[i]||{};
+ const by=suggestion.by||g.by||'';
+ modal('Savings goal',
+  input('Name','name',g.name||suggestion.name,'required maxlength="45" placeholder="Emergency fund"')+
+  num('Target','target',g.target,true)+num('Total set aside','a',g.a)+
+  input('Save by (optional)','by',by,'type="date" max="9999-12-31"')+
+  '<div class="note" id="pace" role="status" hidden></div>'+
+  '<p class="hint">The weekly estimate starts today. Only money you set aside reduces your available balance.</p>',
+  'Save goal',()=>{
+   const d=clone();if(!val('name'))return error('Give your goal a name.');
+   const item={name:val('name'),target:amount('target'),a:amount('a')};
+   if(val('by')){
+    if(!validGoalDate(val('by')))return error('Choose a valid target date.');
+    item.by=val('by');
+   }
+   d.goals[i<0?d.goals.length:i]=item;
+   commit(d,'Savings goal updated');
+ },i<0?'':btn('Remove goal',"dropItem('goals',"+i+")",'danger'));
+ $('editor').oninput=updateGoalPace;
+ updateGoalPace();
 }
 function plan(i=-1){
  const p=db.plans[i]||{};modal('Planned expense',input('Name','name',p.name,'required maxlength="45" placeholder="Phone bill"')+num('Reserve','a',p.a,true)+input('Due date','date',p.date,'type="date" required')+note('Use Wallets for credit payments. These plans reserve extra money.'),'Save plan',()=>{
@@ -450,7 +489,7 @@ function valid(d){
  return d.v===1&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
- d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&
+ d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name)&&(g.by===undefined||validGoalDate(g.by)))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&
  d.tx.every(t=>n(t.a)&&t.a&&txt(t.note)&&dt(t.date)&&t.date<=today()&&types.includes(t.type)&&
  (t.type==='Expense'?all.includes(t.w)&&cats.includes(t.cat)&&!t.to:cash.includes(t.w)&&(t.type==='Income'?sources.includes(t.cat)&&!t.to:!t.cat&&t.w!==t.to&&(t.type==='Transfer'?cash:credit).includes(t.to))))&&calc(d).bal.every(x=>x>=0)
 }
@@ -489,3 +528,33 @@ window.addEventListener('focus',()=>{if(shownDate!==today()&&!dlg.open){month=to
 window.addEventListener('storage',e=>{if(e.key===key&&e.newValue){db=JSON.parse(e.newValue);demo=false;dlg.close();clearToast();render();toast('Balances refreshed from another tab')}});
 render()
 
+
+// Goal shortcuts prefill the local editor. Only an explicit save can change the ledger.
+function goalRequest(hash){
+ const params=new URLSearchParams(hash.slice(1));
+ const name=params.get('goal')?.trim(),by=params.get('by');
+ if(!name||name.length>45||!validGoalDate(by))return null;
+ return {name,by};
+}
+function openGoalShortcut(){
+ const request=goalRequest(window.location.hash);
+ if(!request)return;
+ const {name,by}=request;
+ if(!demo)window.history.replaceState(null,'',window.location.pathname+window.location.search);
+ const target=name.toLowerCase();
+ const matches=db.goals.map((g,i)=>({g,i})).filter(({g})=>g.name.toLowerCase().includes(target));
+ const exact=matches.filter(({g})=>g.name.trim().toLowerCase()===target);
+ const unique=exact.length===1?exact:matches;
+ if(demo){
+  modal('Set up your tracker',note('This browser is showing sample data. Set up your balances here, or open this link in the browser with your saved entries.')+
+   btn('Set up my balances','setup(true)','primary')+btn('Settings','showSettings()','outline'));
+ }else if(unique.length>1){
+  modal('Choose a savings goal',unique.map(({g,i})=>btn(esc(g.name),"goal("+i+",{by:'"+by+"'})",'outline')).join(''));
+ }else{
+  goal(unique[0]?.i??-1,request);
+ }
+}
+if(window.location){
+ window.addEventListener('hashchange',openGoalShortcut);
+ openGoalShortcut();
+}

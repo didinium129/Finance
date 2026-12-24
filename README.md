@@ -27,6 +27,7 @@ Entries use local storage in the current browser. There is no automatic sync, ba
 - Tap a wallet for a preselected payment method. Use the center **Add** button to choose a transaction type, amount and wallet.
 - Tap the pencil next to Quick Entry for recent expenses you can repeat. Check the details before saving.
 - Swipe the weekly chart sideways or use its buttons to change weeks. Tap a bar for a daily total, then **View day** for the entries. Tap the date in the header to browse a full month.
+- Add an optional **Save by** date to a savings goal to see the weekly amount required, assuming a contribution today and every seven days through that date. No transfers happen automatically.
 - Tap the balance for its calculation, the rabbit for savings goals or the eye to mask dashboard amounts.
 - The phone layout respects the screen edges and supports reduced motion. The new version uses the same storage key and backup format as the original.
 

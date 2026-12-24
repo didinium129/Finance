@@ -7,7 +7,7 @@ const ctx = vm.createContext({
   document: {getElementById: () => ({}), querySelectorAll: () => []},
   window: {addEventListener() {}},
   localStorage: {getItem() {}},
-  assert, console
+  assert, console, URLSearchParams
 })
 vm.runInContext(fs.readFileSync(file.replace('app.js','pixels.js'), 'utf8'), ctx)
 vm.runInContext(fs.readFileSync(file, 'utf8'), ctx)
@@ -128,4 +128,42 @@ assert.match(cardSwitch(), /aria-checked="false"/)
 assert.equal(cardSwitch().replace(/<[^>]*>/g,'').trim(),'')
 assert.doesNotMatch(cardSwitch(),/₱|switchTrack|<strong>/)
 console.log('Compact switch and accessible name verified.')
+`,ctx)
+vm.runInContext(`
+const example={name:'Holiday',target:42000,a:2000,by:'2027-03-15'}
+assert.equal(goalPace(example,'2027-03-01'),'By Mar 15, 2027 · ₱133.34 per week')
+assert.match(goalPace(example,'2027-03-15'),/Due today/)
+assert.match(goalPace(example,'2027-03-16'),/passed/)
+assert.match(goalPace({...example,a:42000},'2027-03-15'),/reached/)
+assert.equal(goalPace({...example,by:undefined}), '')
+assert.equal(validGoalDate('2027-02-29'),false)
+assert.equal(goalRequest('#goal=Holiday&by=2027-03-15').name, 'Holiday')
+assert.equal(goalRequest('#goal=Holiday&by=2027-02-31'),null)
+db.goals=[example]
+const beforeDateChange=calc().available
+assert.ok(valid(JSON.parse(JSON.stringify(db))))
+assert.match(goalList(), /Mar 15, 2027/)
+example.by='2027-04-30'
+assert.equal(calc().available,beforeDateChange)
+example.by='bad'
+assert.ok(!valid(db))
+delete example.by
+assert.ok(valid(db))
+console.log('Optional deadlines, weekly pace, shortcuts and backup checks passed.')
+`,ctx)
+vm.runInContext(`
+let opened=null
+window.location={hash:'#goal=Holiday&by=2027-03-15',pathname:'/Finance/',search:''}
+window.history={replaceState(){window.location.hash=''}}
+goal=(i,request)=>{opened={i,request}}
+const originalGoals=JSON.stringify(db.goals)
+openGoalShortcut()
+assert.equal(opened.i,0)
+assert.equal(opened.request.by,'2027-03-15')
+assert.equal(JSON.stringify(db.goals),originalGoals)
+window.location.hash='#goal=Other&by=2027-03-15'
+openGoalShortcut()
+assert.equal(opened.i,-1)
+assert.equal(JSON.stringify(db.goals),originalGoals)
+console.log('Goal matching and explicit save behavior passed.')
 `,ctx)

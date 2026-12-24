@@ -294,3 +294,5 @@ dialog .head{touch-action:none}
 .cardSwitch[aria-checked=false] .sprite{filter:grayscale(1);opacity:.72}
 .cardSwitch[aria-checked=false]::after{content:'';position:absolute;width:30px;height:3px;background:#8d331c;box-shadow:0 0 0 1px var(--paper);transform:rotate(-45deg)}
 .cardInfo{display:flex;align-items:center;gap:10px}
+
+.budget .pace{margin-top:7px;font-size:.86rem;line-height:1.4;color:#77523d}
