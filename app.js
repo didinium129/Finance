@@ -166,7 +166,7 @@ function feedTab(bills){showBills=bills;$('feed').innerHTML=ledgerFeed()}
 function cardSwitch(c){
  const on=db.deductMetrobank!==false;
  return `<button class="cardSwitch" type="button" role="switch" aria-label="Deduct Metrobank from available to spend" aria-checked="${on}" onclick="toggleCard(this)">
-  ${sprite('metro')}<span>Deduct Metrobank</span>
+  ${sprite('metro')}
   <strong>${money(c.bal[3])}</strong>
   <span class="switchTrack" aria-hidden="true">${on?'On':'Off'}</span>
  </button>`;
