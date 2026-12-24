@@ -296,3 +296,24 @@ dialog .head{touch-action:none}
 .cardInfo{display:flex;align-items:center;gap:10px}
 
 .budget .pace{margin-top:7px;font-size:.86rem;line-height:1.4;color:#77523d}
+
+/* Cloud status echoes the small, stepped icons in the navigation. */
+#cloud[hidden]{display:none}
+#cloud{position:relative;color:var(--mute)}
+#cloud svg,.syncHeading svg{width:24px;height:24px;stroke-width:1.7}
+#cloud span{position:absolute;bottom:10px;right:8px;height:10px;width:10px;border:2px solid var(--paper);background:var(--rust);display:none}
+#cloud:not([data-state=off]) span{display:block}
+#cloud[data-state=ok] span{background:var(--green)}
+#cloud[data-state=ok]{color:var(--green)}
+#cloud:is([data-state=busy],[data-state=pending]) span{background:#e89a2a}
+#cloud:is([data-state=choose],[data-state=blocked],[data-state=expired]) span{background:#a4351a;color:white;display:grid;place-items:center;box-sizing:content-box;font:700 10px/1 var(--mono)}
+#cloud:is([data-state=choose],[data-state=blocked],[data-state=expired]) span:after{content:"!"}
+#cloud[data-state=offline]:after{content:"";position:absolute;height:2px;width:26px;background:var(--rust);transform:rotate(45deg)}
+.syncHeading{display:flex;gap:12px;align-items:center}
+.syncHeading svg{color:var(--rust)}
+.syncHeading>div,.mail{min-width:0;overflow-wrap:anywhere}
+.syncCopy{padding:12px;border:1px solid #d4b58a;border-radius:6px}
+#editor button:disabled{opacity:.65;cursor:wait}
+@media(min-width:901px) and (max-width:1080px){#stamp{display:none}}
+@media(max-width:387px){#stamp{display:none}}
+

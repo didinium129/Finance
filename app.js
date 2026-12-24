@@ -16,6 +16,7 @@ shopee:'M4 7h16l1 14H3zM8 9V6a4 4 0 0 1 8 0v3',
 food:'M3 3v6q0 3 4 3t4-3V3M7 3v18M19 21V3q-5 3-4 11h4',
 coffee:'M3 8h14v7q0 5-5 5H8q-5 0-5-5zM17 9h2q5 3 0 6h-2M7 2v2M12 2v2',
 car:'M3 17V11l3-6h12l3 6v6H3 M3 11h18M6 17v3M18 17v3M7 14h1M16 14h1',
+cloud:'M6 19H4v-2H2v-5h2v-2h3V6h2V4h6v2h2v4h3v2h2v5h-2v2H6Z',
 swap:'M3 8h18l-4-4M21 16H3l4 4'};
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[k]||icons.Activity}"/></svg>`;
 $('settings').innerHTML=icon('settings');
@@ -77,7 +78,7 @@ function commit(d,msg,allow=true){
  const neg=calc(d).bal.findIndex(v=>v<0);
  if(neg>=0)return error(neg>2?'This would overpay '+all[neg]+'. Check the unpaid balance.':all[neg]+' would go below zero. Check your balance and payment method.');
  if(!demo){try{localStorage.setItem(key,JSON.stringify(d))}catch{return error('Unable to save. Check browser storage and export a backup.')}}
- undo=allow?db:null;db=d;dlg.close();render();toast(msg,allow);return true
+ undo=allow?db:null;db=d;if(!demo)window.IponSync?.changed();dlg.close();render();toast(msg,allow);return true
 }
 function go(i){weekOffset=0;selectedDay='';page=i;period='All dates';filter='';render();window.scrollTo(0,0)}
 const btn=(s,act,cls='link')=>`<button type="button" class="${cls}" onclick="${act}">${s}</button>`;
@@ -176,6 +177,7 @@ function toggleCard(button){
   catch{return error('Unable to save the switch. Check browser storage.')}
  }
  db=next;
+ if(!demo)window.IponSync?.changed();
  // Undoing a recent entry should not change this preference.
  if(undo)undo={...undo,deductMetrobank:db.deductMetrobank};
  render();
@@ -328,7 +330,7 @@ function modal(title,body,action,fn,extra=''){
 function setup(resumeGoal=false){
  const d=demo?{...blank(),deductMetrobank:db.deductMetrobank!==false}:clone();
  modal(demo?'Start my tracker':'Opening balances',
- note(demo?'Sample entries will disappear. Only enter balances, never account numbers or passwords. Your entries stay in this browser.':'These are starting amounts. All recorded transactions will still apply.')+
+ note(demo?'Sample entries will disappear. Only enter balances, never account numbers or passwords. You can enable cloud sync from Settings.':'These are starting amounts. All recorded transactions will still apply.')+
  input('Nickname (optional)','name',d.name,'maxlength="20"')+
  '<div class="row">'+all.map((w,i)=>num(w+(i>2?' owed':''),'o'+i,d.open[i])).join('')+(demo?num('Weekly limit','week',0):'')+'</div>'+
  (demo?select('Week starts on','first',days,days[d.start]):''),demo?'Start fresh':'Save changes',()=>{
@@ -476,13 +478,14 @@ function reviewQuick(){
  entry(t)
 }
 function showSettings(){
- modal('Settings', (db.name?'<h3>'+esc(db.name)+'</h3>':'')+note(demo?'Sample mode resets when you reload. Start fresh to save your own entries.':'Data is stored only in this browser on this device. Clearing site data removes your entries. Keep backups private. No bank connection or sync.')+
+ modal('Settings', (db.name?'<h3>'+esc(db.name)+'</h3>':'')+note(demo?'Sample mode resets when you reload. Start fresh to save your own entries.':'Your records are saved in this browser. Cloud sync is optional. Keep backups private. Ipon never connects to your bank.')+
+ (window.IponSync?btn(icon('cloud')+'Cloud sync · '+esc(window.IponSync.label()),'IponSync.open()','outline'):'')+
  btn(demo?'Set up my balances':'Name & opening balances','setup()','primary')+btn('Spending limits','budgets()','pale')+
  (demo?'':btn('Download backup','backup()','outline'))+
  '<label>Restore a backup<input type="file" accept=".json,application/json" onchange="restore(this)"></label>');
 }
-function backup(){
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='ipon-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+function backup(data=db,prefix='ipon-'){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download=prefix+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 function valid(d){
  const n=x=>Number.isSafeInteger(x)&&x>=0&&x<=99999999900,txt=x=>typeof x==='string'&&x.length<=150,dt=x=>txt(x)&&/^\d{4}-\d\d-\d\d$/.test(x)&&shift(x,0)===x;
@@ -496,7 +499,7 @@ function valid(d){
 async function restore(input){
  if(!input.files.length)return;
  try{const d=JSON.parse(await input.files[0].text());if(!valid(d))throw Error();
- modal('Restore backup',note('Replace current entries with '+d.tx.length+' transactions from this backup? Download your current data first if you need it.'),'Replace and restore',()=>{const was=demo;demo=false;if(!commit(d,'Backup restored',false))demo=was;else go(0)})
+ modal('Restore backup',note('Replace current entries with '+d.tx.length+' transactions from this backup? If sync is active, this also changes the cloud copy. Download your current data first if you need it.'),'Replace and restore',()=>{const was=demo;demo=false;if(!commit(d,'Backup restored',false))demo=was;else go(0)})
  }catch{error('Choose a valid Ipon JSON backup. Your current data is unchanged.')}
 }
 // Start a downward dismissal only on the handle or sheet title, outside the form.
@@ -525,7 +528,7 @@ if(window.visualViewport){
  dlg.addEventListener('close',()=>{dlg.style.removeProperty('--visible');dlg.style.removeProperty('--raise')});
 }
 window.addEventListener('focus',()=>{if(shownDate!==today()&&!dlg.open){month=today().slice(0,7)+'-01';render()}});
-window.addEventListener('storage',e=>{if(e.key===key&&e.newValue){db=JSON.parse(e.newValue);demo=false;dlg.close();clearToast();render();toast('Balances refreshed from another tab')}});
+window.addEventListener('storage',e=>{if(e.key===key&&e.newValue&&e.newValue===localStorage.getItem(key)){db=JSON.parse(e.newValue);demo=false;dlg.close();clearToast();render();toast('Balances refreshed from another tab')}});
 render()
 
 
