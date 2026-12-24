@@ -67,3 +67,52 @@ for (const view of [overview,planner,accounts,activity]) {
 }
 console.log('Home, date selection, amount masking and secondary views passed.')
 `,ctx)
+vm.runInContext(`
+db=blank()
+db.open=[100000,200000,400000,130000,70000]
+db.plans=[{name:'Rent',a:50000,date:today()}]
+db.goals=[{name:'Savings',a:20000,target:60000}]
+assert.equal(calc().available,430000)
+assert.equal(calc().owed,200000)
+assert.match(overview(), /aria-checked="true"/)
+db.deductMetrobank=false
+assert.equal(calc().available,560000)
+assert.equal(stats().guide,Math.floor(560000/stats().remaining))
+assert.equal(calc().owed,200000)
+assert.equal(calc().total,700000)
+assert.match(overview(), /aria-checked="false"/)
+assert.match(math(), /Metrobank deduction<.span><strong class="">₱0/)
+assert.ok(valid(JSON.parse(JSON.stringify(db))))
+assert.equal(valid({...db,deductMetrobank:'false'}),false)
+record('350 shoes Metrobank')
+assert.equal(calc().available,560000)
+assert.equal(calc().owed,235000)
+record('pay 350 Metrobank from BPI')
+assert.equal(calc().available,525000)
+assert.equal(calc().owed,200000)
+assert.equal(spent(today()),35000)
+hide=true
+assert.doesNotMatch(overview()+math(),/₱[0-9]/)
+hide=false
+db.deductMetrobank=true
+assert.equal(calc().available,395000)
+assert.equal(calc().total,665000)
+assert.equal(spent(today()),35000)
+console.log('Card switch, old ledgers, repayments, daily estimate and privacy checks passed.')
+`,ctx)
+let stored
+ctx.localStorage.setItem=(key,value)=>{stored=JSON.parse(value)}
+ctx.savedLedger=()=>stored
+vm.runInContext(`
+dlg.contains=()=>false
+app.querySelector=()=>null
+demo=false
+const original=JSON.stringify(db)
+toggleCard({})
+assert.equal(savedLedger().deductMetrobank,false)
+assert.equal(calc(savedLedger()).available,525000)
+assert.equal(JSON.stringify({...savedLedger(),deductMetrobank:true}),original)
+toggleCard({})
+assert.equal(calc(savedLedger()).available,395000)
+console.log('Persisted toggle and unchanged transaction data verified.')
+`,ctx)

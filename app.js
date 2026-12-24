@@ -56,7 +56,10 @@ function calc(d=db){
  else {bal[i]-=t.a;bal[j]+=t.type==='Transfer'?t.a:-t.a}
  }
  const total=sum(bal.slice(0,3)),owed=bal[3]+bal[4],reserved=sum(d.plans,p=>p.a),saved=sum(d.goals,g=>g.a);
- return {bal,total,owed,reserved,saved,available:total-owed-reserved-saved};
+ // Only the spending estimate is optional. Always keep the full debt in the ledger.
+ const cardDeduction=d.deductMetrobank===false?0:bal[3];
+ const available=total-cardDeduction-bal[4]-reserved-saved;
+ return {bal,total,owed,cardDeduction,reserved,saved,available};
 }
 const spent=(from,to=from,cat)=>sum(db.tx,t=>t.type==='Expense'&&t.date>=from&&t.date<=to&&(!cat||cat===t.cat)?t.a:0);
 function stats(){
@@ -160,6 +163,31 @@ function ledgerFeed(){
   ${showBills?upcoming():transactions(recent)}`;
 }
 function feedTab(bills){showBills=bills;$('feed').innerHTML=ledgerFeed()}
+function cardSwitch(c){
+ const on=db.deductMetrobank!==false;
+ return `<button class="cardSwitch" type="button" role="switch" aria-label="Deduct Metrobank from available to spend" aria-checked="${on}" onclick="toggleCard(this)">
+  ${sprite('metro')}<span>Deduct Metrobank</span>
+  <strong>${money(c.bal[3])}</strong>
+  <span class="switchTrack" aria-hidden="true">${on?'On':'Off'}</span>
+ </button>`;
+}
+function toggleCard(button){
+ const inDialog=dlg.contains(button);
+ const draft=$('quick')?.value;
+ const next={...db,deductMetrobank:db.deductMetrobank===false};
+ if(!demo){
+  try{localStorage.setItem(key,JSON.stringify(next))}
+  catch{return error('Unable to save the switch. Check browser storage.')}
+ }
+ db=next;
+ // Undoing a recent entry should not change this preference.
+ if(undo)undo={...undo,deductMetrobank:db.deductMetrobank};
+ render();
+ if(draft && $('quick'))$('quick').value=draft;
+ if(inDialog)breakdown();
+ const target=(inDialog?dlg:app).querySelector('.cardSwitch');
+ target?.focus({preventScroll:true});
+}
 function overview(){
  const c=calc(),{guide}=stats();
  return `<div class="home">
@@ -171,7 +199,7 @@ function overview(){
  <span class="daily"><b>${money(guide)}</b> for today</span>
  </button>
  <button class="bunny" aria-label="View savings goals" onclick="savings()">${sprite('coin')}</button>
- </div>${walletStrip()}</div>
+ </div>${walletStrip()}${cardSwitch(c)}</div>
  <form class="quick" onsubmit="event.preventDefault();reviewQuick()">
  <button class="icon" type="button" aria-label="Quick entry examples" onclick="examples()">${sprite('pencil')}</button>
  <input id="quick" aria-label="Quick transaction" type="text" placeholder="Try “120 lunch gcash”" autocomplete="off" enterkeyhint="go" maxlength="500">
@@ -224,9 +252,10 @@ function debts(){
 }
 function accounts(){return `<div class="grid"><div class="col">${wallets(true)}${debts()}</div>${box('Available to spend',math())}</div>`}
 function math(){
- const c=calc(),s=stats();return `<div class="col group">${[['Wallets',c.total],['Outstanding debt',-c.owed],['Planned expenses',-c.reserved],['Protected savings',-c.saved]].map(([a,b])=>detail(a,money(b))).join('')}
+ const c=calc(),s=stats();return `<div class="col group">${[['Wallets',c.total],['Metrobank deduction',-c.cardDeduction],['SPayLater',-c.bal[4]],['Planned expenses',-c.reserved],['Protected savings',-c.saved]].map(([a,b])=>detail(a,money(b))).join('')}
  <div class="note ${c.available<0?'bad':''}">${detail(c.available<0?'Shortfall':'Available',money(Math.abs(c.available)))}<br>${detail('Suggested today',money(s.guide))}</div>
- <p>All unpaid debt is reserved, including future installments. Savings and planned expenses stay in your wallets until you use them.</p>
+ ${cardSwitch(c)}
+ <p>${db.deductMetrobank===false?'Metrobank is excluded from available funds. You still owe the card balance.':'Available funds exclude the full unpaid Metrobank balance.'} SPayLater stays deducted. Card purchases still count toward spending limits.</p>
  <p>The daily suggestion divides the smaller of available funds and remaining weekly budget across ${s.remaining} day${s.remaining===1?'':'s'}, including today. Your remaining daily limit also applies. Category limits are tracked separately.</p>${btn('Edit spending limits','budgets()','pale')}</div>`;
 }
 function breakdown(){modal('Balance breakdown',math())}
@@ -300,7 +329,7 @@ function modal(title,body,action,fn,extra=''){
  dlg.onfocusin=e=>{if(e.target.matches('input,select'))setTimeout(()=>{if(document.activeElement===e.target)e.target.scrollIntoView({block:'nearest'})},220)};
 }
 function setup(){
- const d=demo?blank():clone();
+ const d=demo?{...blank(),deductMetrobank:db.deductMetrobank!==false}:clone();
  modal(demo?'Start my tracker':'Opening balances',
  note(demo?'Sample entries will disappear. Only enter balances, never account numbers or passwords. Your entries stay in this browser.':'These are starting amounts. All recorded transactions will still apply.')+
  input('Nickname (optional)','name',d.name,'maxlength="20"')+
@@ -339,7 +368,7 @@ function wallet(i){filter=all[i];period='All dates';page=1;render();scrollTo(0,0
 function debt(i){
  const b=calc().bal[i+3],p=db.due[i];
  modal(credit[i],detail('Outstanding',money(b))+input('Next due date','date',p.date,'type="date"')+
- num('Next payment','a',p.a)+note('Enter the next installment or leave it blank for the full balance. After a payment, update the next due date here. The full debt stays reserved.'),'Save due details',()=>{
+ num('Next payment','a',p.a)+note('Enter the next installment or leave it blank for the full balance. After a payment, update the next due date here. '+(i===0&&db.deductMetrobank===false?'Available funds do not account for this card balance.':'The full debt stays reserved.')),'Save due details',()=>{
  const d=clone();if(amount('a')>b)return error('Next payment exceeds the outstanding balance.');
  d.due[i]={a:amount('a'),date:val('date')};commit(d,'Due details updated')
  },(b?btn('Record payment','payDebt('+i+')','pale'):'')+btn('Log a purchase','entry({w:credit['+i+']})','outline')+btn('View history','dlg.close();wallet('+(i+3)+')'));
@@ -421,7 +450,7 @@ function backup(){
 }
 function valid(d){
  const n=x=>Number.isSafeInteger(x)&&x>=0&&x<=99999999900,txt=x=>typeof x==='string'&&x.length<=150,dt=x=>txt(x)&&/^\d{4}-\d\d-\d\d$/.test(x)&&shift(x,0)===x;
- return d.v===1&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
+ return d.v===1&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
  d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&

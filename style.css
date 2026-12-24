@@ -285,3 +285,15 @@ dialog .head{touch-action:none}
  nav button .sprite{width:20px;height:20px}
  nav .add{min-height:44px;width:48px}
 }
+
+/* The amount on the switch is the full balance, even when the deduction is off. */
+.cardSwitch{display:flex;align-items:center;gap:9px;width:100%;min-height:48px;padding:7px 12px;border:1px solid #d8b583;border-radius:7px;background:#fff1d6;text-align:left;font-size:.9rem;line-height:1.28}
+.summary .cardSwitch{border:0;border-top:1px solid #ddbd8a;border-radius:0}
+.cardSwitch:focus-visible{outline-offset:-3px}
+.cardSwitch .sprite{width:22px;height:22px}
+.cardSwitch strong{margin-left:auto;text-align:right;overflow-wrap:anywhere;font-family:var(--mono);letter-spacing:-.04em}
+.switchTrack{display:flex;align-items:center;justify-content:space-between;gap:4px;flex:none;padding:3px 5px;border:2px solid #593b2c;border-radius:6px;color:#fff9ec;background:#796254;font:700 .813rem var(--mono)}
+.switchTrack::before{content:'';width:16px;height:16px;background:var(--paper);border-radius:2px;box-shadow:0 1px #422918}
+.cardSwitch[aria-checked=true] .switchTrack{background:#466532;flex-direction:row-reverse}
+.cardSwitch[aria-checked=false] strong{font-weight:500;color:#77523d}
+@media(max-width:380px){.cardSwitch{gap:6px;padding-inline:8px;font-size:.84rem}.cardSwitch .sprite{display:none}}
