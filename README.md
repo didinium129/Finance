@@ -15,7 +15,11 @@ A personal peso tracker with an autumn journal dashboard. The sample ledger is f
 3. Copy the original confirmation or login button link without visiting it. Hold the button on iPhone or right-click it on Mac. Paste the link only into Ipon, then choose **Sign in → Upload this device**. A numeric email code works if the project uses code templates.
 4. On the second device, request a fresh email for the same address and repeat sign-in. Choose **Use cloud copy**. If you have distinct entries on both devices, download both backups first. Choose the copy to keep, then add any missing entries.
 
-Changes save locally and sync after edits, when the page becomes visible, and about every eight seconds while open. A green dot means the last check succeeded. Offline changes wait in browser storage until the app is online and open again. An exclamation mark means sync needs attention. If both copies change independently, sync pauses for review. A manual replacement saves the displaced ledger on the deciding device under **Cloud sync → Download previous copy** until the next manual replacement. Restore affects connected devices. Keep separate backups.
+Changes save locally. Supabase Realtime tells other signed-in devices when your ledger is inserted or updated. Ipon requests only your user ID and revision in the event, then checks the cloud copy with the usual access and conflict rules. Open **Cloud sync** to see **Live sync on** once connected. If the connection drops, Ipon retries and checks about every eight seconds. It also checks on resume and periodically while connected. Finish any open edit to see incoming changes. A green dot means the last check succeeded. Offline changes wait in browser storage until the app is online and open again. An exclamation mark means sync needs attention. If both copies change independently, sync pauses for review. A manual replacement saves the displaced ledger on the deciding device under **Cloud sync → Download previous copy** until the next manual replacement. Restore affects connected devices. Keep separate backups.
+
+## Database change
+
+The migration in `supabase/migrations` enables Postgres Changes for the existing owner-protected `public.ipon_ledgers` table in Ipon. It assumes this ledger, its access policies and the `supabase_realtime` publication already exist. It leaves the ledger, permissions and sign-in configuration intact.
 
 ## Run locally
 

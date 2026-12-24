@@ -36,14 +36,14 @@ async function api(input,options){
  remote={revision:(remote?.revision||0)+1,data:Object.fromEntries(Object.entries(body.data).reverse())};
  return ok([{revision:remote.revision}])
 }
-function device(localStorage=storage()){
+function device(localStorage=storage(),WebSocket){
  const els={},events={},tasks=new Map();let counter=0;
  function el(id){return els[id]??={id,dataset:{},style:{},value:'',setAttribute(){},addEventListener(){},
   showModal(){this.open=true},close(){this.open=false},querySelector(){return el('button')},scrollIntoView(){}}}
  const document={hidden:false,addEventListener(){},querySelectorAll:()=>[],
   getElementById(id){if(id==='syncSheet'&&!el('dialog').innerHTML?.includes('syncSheet'))return null;return el(id)}};
  const c=vm.createContext({console,document,localStorage,sessionStorage:storage(),navigator:{onLine:true},
-  AbortController,URL,URLSearchParams,fetch:api,structuredClone,scrollTo(){},
+  WebSocket,AbortController,URL,URLSearchParams,fetch:api,structuredClone,scrollTo(){},
   addEventListener:(e,fn)=>(events[e]??=[]).push(fn),
   setInterval(fn){events.tick=[fn]},setTimeout(fn,ms){tasks.set(++counter,{fn,ms});return counter},
   clearTimeout(id){tasks.delete(id)}});
@@ -70,8 +70,84 @@ function device(localStorage=storage()){
   await submit();assert.ok(localStorage.getItem(key+'.auth'));
  };
  return {js,login,localStorage,flush,click,submit,el,state:()=>el('cloud').dataset.state,
+  timer(ms){const [id,t]=[...tasks].find(([,t])=>t.ms===ms);tasks.delete(id);t.fn()},
   fire:async e=>{events[e].forEach(fn=>fn());await flush()}};
 }
+// Trigger change notifications explicitly, with no polling ticks between writes and reads.
+async function liveChecks(){
+ remote=null;
+ const sockets=[];
+ class Socket {
+  constructor(url){
+   assert.match(url,/^wss:\/\/[^/]+\/realtime\/v1\/websocket\?vsn=1\.0\.0&apikey=sb_publishable_/);
+   assert.ok(!url.includes('session'));sockets.push(this);
+  }
+  close(){this.closed=true}
+  send(packet){
+   const msg=JSON.parse(packet);
+   if(msg.event==='heartbeat'){this.ping=msg;return}
+   this.join=msg;
+  }
+  emit(event,payload,topic=this.join.topic,ref=null){
+   this.onmessage({data:JSON.stringify({topic,event,payload,ref})});
+  }
+  ready(){
+   this.onopen();
+   const {event,topic,payload,ref}=this.join;
+   assert.equal(event,'phx_join');assert.ok(topic.startsWith('realtime:'));
+   assert.equal(payload.access_token,'session');
+   const subscriptions=payload.config.postgres_changes;
+   assert.deepEqual(subscriptions.map(x=>x.event),['INSERT','UPDATE']);
+   for(const sub of subscriptions){
+    assert.equal(sub.filter,'user_id=eq.owner');assert.equal(sub.schema,'public');
+    assert.equal(sub.table,'ipon_ledgers');assert.deepEqual(sub.select,['user_id','revision']);
+   }
+   this.emit('phx_reply',{status:'ok',response:{postgres_changes:subscriptions}},topic,ref);
+   this.emit('system',{extension:'postgres_changes',status:'ok'});
+  }
+  signal(type='UPDATE',id='owner'){
+   this.emit('postgres_changes',{ids:[1],data:{schema:'public',table:'ipon_ledgers',type,
+     record:{user_id:id,revision:remote.revision}}});
+  }
+ }
+ const phone=device(storage(),Socket),mac=device(storage(),Socket);
+ assert.equal(sockets.length,0);
+ phone.js("demo=false;commit({...blank(),week:1000},'start')");
+ await phone.login(true);await mac.login(false);
+ const [a,b]=sockets;a.ready();b.ready();await phone.flush();await mac.flush();
+ await phone.click("choose('push')");b.signal('INSERT');await mac.flush();
+ assert.ok(mac.js('demo'));assert.match(mac.el('dialog').innerHTML,/Use cloud copy/);
+ await mac.click("choose('pull')");assert.equal(mac.js('db.week'),1000);
+ assert.match(mac.el('dialog').innerHTML,/Live sync on/);
+ mac.js('dlg.close()');phone.js('dlg.close()');
+ phone.js("commit({...db,week:2200},'saved')");await phone.flush();
+ const saved=writes;
+ b.signal('UPDATE','other');await mac.flush();assert.equal(mac.js('db.week'),1000);
+ b.signal();b.signal();a.signal();await mac.flush();await phone.flush();
+ assert.equal(mac.js('db.week'),2200);assert.equal(writes,saved);
+ mac.js("commit({...db,daily:800},'saved')");await mac.flush();
+ a.signal();await phone.flush();assert.equal(phone.js('db.daily'),800);
+ // A signal during an edit must not replace the draft or open form.
+ mac.js('setup()');
+ phone.js("commit({...db,daily:900},'saved')");await phone.flush();
+ b.signal();await mac.flush();assert.equal(mac.js('db.daily'),800);assert.equal(mac.state(),'pending');
+ mac.js('dlg.close()');await mac.fire('focus');assert.equal(mac.js('db.daily'),900);
+ // A missed event is reconciled on re-subscription.
+ b.onclose();assert.ok(b.closed);await mac.flush();
+ const replacement=sockets.at(-1);assert.notEqual(replacement,b);
+ phone.js("commit({...db,week:3200},'saved')");await phone.flush();
+ replacement.ready();await mac.flush();assert.equal(mac.js('db.week'),3200);
+ mac.timer(20000);assert.equal(replacement.ping.topic,'phoenix');
+ replacement.emit('phx_reply',{status:'ok'},'phoenix',replacement.ping.ref);
+ mac.timer(20000);assert.ok(!replacement.closed);
+ await mac.fire('pagehide');assert.ok(replacement.closed);
+ await mac.fire('pageshow');const refreshed=sockets.at(-1);refreshed.ready();await mac.flush();
+ await mac.click('disconnect()');assert.ok(refreshed.closed);
+ phone.js("commit({...db,week:4200},'saved')");await phone.flush();
+ refreshed.signal();await mac.flush();assert.equal(mac.js('db.week'),3200);
+ console.log('Realtime insert, bidirectional updates, owner filter, duplicate events, draft protection, heartbeat, reconnect and sign-out passed.');
+}
+
 (async()=>{
  const a=device(),b=device();
  a.js("demo=false;commit({...blank(),open:[100000,0,0,0,0]},'start')");
@@ -107,5 +183,6 @@ function device(localStorage=storage()){
  const count=writes;await a.fire('tick');assert.equal(count,writes);
  remote=null;const empty=device();await empty.login(false);assert.equal(writes,count);assert.equal(empty.state(),'choose');
  console.log('Two-device setup, authentication, sync, offline recovery, conflicts, backups, open forms, refresh, sign-out and demo safety passed.')
+ await liveChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 

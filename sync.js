@@ -10,12 +10,99 @@ window.IponSync=(()=>{
  function session(){try{return read(sessionKey)}catch{return null}}
  function pending(){try{return sessionStorage.getItem(mailKey)||''}catch{return ''}}
  const inSheet=()=>dlg.open && !!$('syncSheet');
+ // Supabase Realtime, Phoenix JSON protocol 1.0. Events invalidate the
+ // local revision. Only the existing authenticated reconciliation can apply data.
+ let stream=null,retryTimer,failures=0,live=false,lastCheck=0;
+ const liveLabel=()=>live?'Live sync on':'Checking periodically';
+ function markLive(value){
+  live=value;
+  const title='Cloud sync · '+(state==='ok'&&live?'Live':labels[state]);
+  cloud.title=title;
+  cloud.setAttribute('aria-label',title);
+  if(inSheet()&&$('liveState'))$('liveState').textContent=liveLabel();
+ }
+ function stopLive(){
+  clearTimeout(retryTimer);retryTimer=null;
+  const old=stream;
+  stream=null;
+  if(old){
+   clearTimeout(old.deadline);clearTimeout(old.pulse);
+   try{old.socket.close()}catch{}
+  }
+  markLive(false);
+ }
+ function listen(s){
+  if(!window.WebSocket||document.hidden||navigator.onLine===false||!s?.access||session()?.access!==s.access)return;
+  if(stream?.access===s.access||retryTimer)return;
+  stopLive();
+  const topic='realtime:ipon-ledger';
+  const link=stream={access:s.access};
+  const validLink=()=>stream===link&&session()?.access===s.access;
+  function lost(){
+   if(stream!==link)return;
+   stopLive();
+   if(!session()||document.hidden||navigator.onLine===false)return;
+   const wait=Math.min(30000,1000*2**Math.min(failures++,5));
+   retryTimer=setTimeout(()=>{retryTimer=null;schedule(0)},wait);
+  }
+  let socket;
+  try{
+   socket=link.socket=new WebSocket(origin.replace('https:','wss:')+
+    '/realtime/v1/websocket?vsn=1.0.0&apikey='+encodeURIComponent(apiKey));
+  }catch{lost();return}
+  let seq=0,awaiting=null;
+  function send(event,payload,heartbeat=false){
+   const ref=String(++seq);
+   try{socket.send(JSON.stringify({topic:heartbeat?'phoenix':topic,event,payload,ref,join_ref:heartbeat?null:'1'}))}
+   catch{lost()}
+   return ref;
+  }
+  function pulse(){
+   if(!validLink()||awaiting)return lost();
+   awaiting=send('heartbeat',{},true);
+   if(stream===link)link.pulse=setTimeout(pulse,20000);
+  }
+  link.deadline=setTimeout(lost,15000);
+  socket.onclose=socket.onerror=lost;
+  socket.onopen=()=>{
+   if(!validLink())return lost();
+   const postgres_changes=['INSERT','UPDATE'].map(event=>({
+    event,schema:'public',table:'ipon_ledgers',filter:'user_id=eq.'+s.id,select:['user_id','revision']
+   }));
+   send('phx_join',{access_token:s.access,config:{
+    broadcast:{ack:false,self:false},presence:{enabled:false,key:''},postgres_changes
+   }});
+   if(stream===link)link.pulse=setTimeout(pulse,20000);
+  };
+  socket.onmessage=message=>{
+   if(!validLink())return lost();
+   let packet;
+   try{packet=JSON.parse(message.data)}catch{return}
+   if(!packet||typeof packet!=='object')return;
+   const {event,payload,ref}=packet;
+   if(packet.topic==='phoenix'&&event==='phx_reply'&&ref===awaiting&&payload?.status==='ok'){
+    awaiting=null;return;
+   }
+   if(packet.topic!==topic)return;
+   if(event==='phx_error'||event==='phx_close'||payload?.status==='error'||payload?.status==='timeout')return lost();
+   if(event==='system'&&payload?.extension==='postgres_changes'&&payload.status==='ok'){
+    clearTimeout(link.deadline);failures=0;markLive(true);
+    schedule(0); // Catch changes committed before the subscription became ready.
+    return;
+   }
+   if(event!=='postgres_changes')return;
+   const change=payload?.data;
+   if(change?.schema!=='public'||change.table!=='ipon_ledgers'||!['INSERT','UPDATE'].includes(change.type))return;
+   if(change.record?.user_id!==s.id)return;
+   schedule(0);
+  };
+ }
+
  function status(next,msg=''){
   const redraw=state!==next||detail!==msg;
   state=next;detail=msg;
   cloud.dataset.state=next;
-  cloud.title='Cloud sync · '+labels[next];
-  cloud.setAttribute('aria-label',cloud.title);
+  if(['off','expired','offline'].includes(next))stopLive();else markLive(live);
   if(redraw && inSheet())open();
   else if(redraw&&next==='choose'&&!dlg.open)toast('Tap the cloud to review your copies');
  }
@@ -125,6 +212,8 @@ window.IponSync=(()=>{
  async function reconcile(choice,expected){
   const s=await active();
   if(!s)return;
+  listen(s);
+  lastCheck=Date.now();
   if(storageIssue)throw failure('Browser storage is unavailable. Export a backup before continuing.');
   const local=demo?null:clone(), stored=read(key), meta=read(syncKey);
   if(!same(local,stored))throw failure('This tab is out of date. Reload it to continue.');
@@ -254,7 +343,7 @@ window.IponSync=(()=>{
   }
   const header='<div class="syncHeading" id="syncSheet">'+icon('cloud')+'<div><b>'+labels[state]+'</b><small class="mail">'+esc(s.email)+'</small></div></div>';
   const body=state==='choose'&&review?choices():state==='busy'?note('Checking your cloud copy…'):
-   (state==='ok'?note('Last checked <b id="checkTime">'+checked+'</b>. Your records update automatically while Ipon is open.'):
+   (state==='ok'?note('<b id="liveState">'+liveLabel()+'</b> · Last checked <b id="checkTime">'+checked+'</b>. Changes appear here while Ipon is open.'):
     note(esc(detail||'Your changes are saved on this device.')))+btn(state==='ok'?'Sync now':'Try again','IponSync.retry()','primary');
   modal('Cloud sync',header+body+
    (localStorage.getItem(undoKey)?btn('Download previous copy','IponSync.previous()','outline'):'')+
@@ -278,7 +367,12 @@ window.IponSync=(()=>{
   open();
  }
  window.addEventListener('hashchange',shortcut);
- const wake=()=>{if(!document.hidden)schedule(50)};
+ const wake=()=>{
+  if(document.hidden){stopLive();return}
+  if(!stream){clearTimeout(retryTimer);retryTimer=null}
+  schedule(50);
+ };
+ window.addEventListener('pagehide',stopLive);
  window.addEventListener('online',wake);
  window.addEventListener('offline',()=>{if(session())status('offline','Changes stay here until you reconnect.')});
  window.addEventListener('pageshow',wake);
@@ -286,13 +380,19 @@ window.IponSync=(()=>{
  document.addEventListener('visibilitychange',wake);
  dlg.addEventListener('close',()=>{if(state==='pending')schedule(10)});
  window.addEventListener('storage',e=>{
-  if(e.key===sessionKey){
+  if(e.key===null||e.key===sessionKey){
+   if(stream?.access!==session()?.access)stopLive();
    if(!session()){review=null;status('off')}
    else if(!e.oldValue){review=null;status('busy');schedule()}
    else schedule();
   }else if(e.key===key||e.key===syncKey)schedule();
  });
- setInterval(()=>{if(!document.hidden&&session()&&!busy&&state!=='choose')run()},8000);
+ // Keep a fallback for network trouble and periodically check for missed events.
+ setInterval(()=>{
+  if(document.hidden||busy||!session())return;
+  if(state==='choose'&&review?.row&&review.local)return;
+  if(!live||Date.now()-lastCheck>=60000)run();
+ },8000);
  status(session()?'busy':'off');schedule(0);shortcut();
  return {open,changed,choose,retry,disconnect,label:()=>labels[state],
   reset(){sessionStorage.removeItem(mailKey);open()},
