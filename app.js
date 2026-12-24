@@ -18,7 +18,8 @@ coffee:'M3 8h14v7q0 5-5 5H8q-5 0-5-5zM17 9h2q5 3 0 6h-2M7 2v2M12 2v2',
 car:'M3 17V11l3-6h12l3 6v6H3 M3 11h18M6 17v3M18 17v3M7 14h1M16 14h1',
 swap:'M3 8h18l-4-4M21 16H3l4 4'};
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[k]||icons.Activity}"/></svg>`;
-$('settings').innerHTML=icon('settings')+'Settings';
+$('settings').innerHTML=icon('settings');
+$('logo').innerHTML=sprite('leaf')+pixelText('Ipon');
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
 const cash=['Cash','GCash','BPI'],credit=['Metrobank','SPayLater'],all=[...cash,...credit],cats=['Food','Coffee','Transport','Shopping','Clerkship','Bills','Health','Leisure','Fees','Other'],sources=['Weekly allowance','Scholarship','Other income'],types=['Expense','Income','Transfer','Debt payment'],days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],pages=['Overview','Activity','Wallets','Planner'];
 const sum=(a,fn=x=>x)=>a.reduce((s,x)=>s+fn(x),0);
@@ -75,32 +76,126 @@ function commit(d,msg,allow=true){
  if(!demo){try{localStorage.setItem(key,JSON.stringify(d))}catch{return error('Unable to save. Check browser storage and export a backup.')}}
  undo=allow?db:null;db=d;dlg.close();render();toast(msg,allow);return true
 }
-function go(i){page=i;period='All dates';filter='';render();window.scrollTo(0,0)}
+function go(i){weekOffset=0;selectedDay='';page=i;period='All dates';filter='';render();window.scrollTo(0,0)}
 const btn=(s,act,cls='link')=>`<button type="button" class="${cls}" onclick="${act}">${s}</button>`;
 const head=(s,b='')=>`<div class="spread head"><h2>${s}</h2>${b}</div>`;
 const box=(s,body,b='',cls='')=>`<section class="panel ${cls}">${head(s,b)}${body}</section>`;
-const item=(key,title,sub,amount,act,color='',below='')=>`<button class="item" onclick="${act}"><span class="symbol ${key}">${key==='bpi'?'BPI':icon(key==='income'?'plus':key)}</span><span class="desc"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="end ${color}">${amount}${below?'<small>'+esc(below)+'</small>':''}</span></button>`;
+const item=(key,title,sub,amount,act,color='',below='')=>`<button class="item" onclick="${act}"><span class="symbol ${key}">${tiles[key]?sprite(key):icon(key==='income'?'plus':key)}</span><span class="desc"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="end ${color}">${amount}${below?'<small>'+esc(below)+'</small>':''}</span></button>`;
 const empty=s=>`<p class="empty">${s}</p>`;
 const detail=(a,b,cls='')=>`<div class="spread"><span>${a}</span><strong class="${cls}">${b}</strong></div>`;
 const dueText=d=>d?(d<today()?'Overdue · ':d===today()?'Due today · ':'Due ')+pretty(d):'No due date';
 const accountIcon=['cash','gcash','bpi','metro','shopee'];
 
 
-let month=today().slice(0,7)+'-01';
-function moveMonth(n){month=shift(month,n<0?-1:32).slice(0,7)+'-01';render()}
-function calendar(){
- const leading=day(month),count=Number(shift(shift(month,32).slice(0,7)+'-01',-1).slice(-2));
- const dates=Array.from({length:count},(_,i)=>shift(month,i));
- const {s,left,now,used}=stats(),vals=days.map((_,i)=>spent(shift(s,i))),peak=Math.max(1,...vals);
- return `<section class="panel calendar">${head('Spending calendar')}
- <div class="spread month">${btn('‹','moveMonth(-1)','prev')}<b>${pretty(month,{month:'long',year:'numeric'})}</b>${btn('›','moveMonth(1)','prev')}</div>
- <div class="dates">${days.map(x=>'<small>'+x[0]+'</small>').join('')}${'<span></span>'.repeat(leading)}
- ${dates.map((d,i)=>`<button class="${d===now?'today':''} ${spent(d)?'logged':''}" title="${pretty(d)} · ${money(spent(d))} spent" onclick="dayView('${d}')">${i+1}</button>`).join('')}</div>
- <div class="weekly">${head('This week',btn('Edit budget','budgets()'))}
- <div class="totals"><b>${money(used)}</b> <span class="muted">${db.week?'of '+money(db.week):''} spent</span></div>
- <div class="chart">${vals.map((v,i)=>{const d=shift(s,i);return `<button class="${d===now?'today':d>now?'future':''}" title="${money(v)}" onclick="dayView('${d}')"><i style="height:${v?Math.max(6,v*55/peak):4}px"></i>${days[day(d)]}</button>`}).join('')}</div>
- <p class="${left<0?'red':''}">${left===null?'No weekly limit':money(Math.abs(left))+(left<0?' over budget':' left this week')}</p></div></section>`;
+
+let month=today().slice(0,7)+'-01',weekOffset=0,selectedDay='',showBills=false;
+function moveMonth(n){
+ month=shift(month,n<0?-1:32).slice(0,7)+'-01';
+ calendar();
 }
+function calendar(){
+ const count=Number(shift(shift(month,32).slice(0,7)+'-01',-1).slice(-2));
+ const dates=Array.from({length:count},(_,i)=>shift(month,i));
+ const label=pretty(month,{month:'long',year:'numeric'});
+ modal('Spending calendar',`
+  <div class="spread">
+    <button type="button" class="icon prev" aria-label="Previous month" onclick="moveMonth(-1)">‹</button>
+    <b>${label}</b>
+    <button type="button" class="icon prev" aria-label="Next month" onclick="moveMonth(1)">›</button>
+  </div>
+  <div class="dates">
+  ${days.map(x=>'<small>'+x[0]+'</small>').join('')}${'<span></span>'.repeat(day(month))}
+  ${dates.map((d,i)=>`<button type="button" class="${d===today()?'today':''} ${spent(d)?'logged':''}" aria-label="${pretty(d)} · ${money(spent(d))} spent" onclick="dlg.close();dayView('${d}')">${i+1}</button>`).join('')}
+  </div>
+  ${detail('Total spent',money(spent(month,dates[count-1])))}
+  <p>Marked days have expenses. Tap any date to view its entries.</p>`);
+}
+function weekly(){
+ const {s,now}=stats(),first=shift(s,7*weekOffset);
+ const dates=days.map((_,i)=>shift(first,i));
+ const values=dates.map(d=>spent(d)),peak=Math.max(1,...values);
+ const used=sum(values),left=db.week-used;
+ const picked=dates.includes(selectedDay)?selectedDay:null;
+ const summary=picked?btn(`<span>${pretty(picked)} · ${money(spent(picked))} spent</span><b>View day</b>`,`dayView('${picked}')`,'daydetail'):
+ `<div class="spread subtotal"><span>${money(used)} spent</span>${db.week?`<b class="${left<0?'red':'green'}">${money(Math.abs(left))} ${left<0?'over':'left'}</b>`:'<span class="muted">No limit</span>'}</div>`;
+ return `<div class="spread charthead">
+ <button class="period" onclick="calendar()">${sprite('calendar')} ${weekOffset===0?'This week':range(first)}</button>
+ <div class="switchweek"><button aria-label="Previous week" onclick="moveWeek(-1)">‹</button>
+ <button aria-label="${weekOffset?'Back to this week':'Edit weekly budget'}" onclick="${weekOffset?'moveWeek(0)':'budgets()'}">${weekOffset?'Today':'Budget'}</button>
+ <button aria-label="Next week" onclick="moveWeek(1)" ${weekOffset>=0?'disabled':''}>›</button></div></div>
+ <div class="chart" aria-label="Daily spending">
+ ${dates.map((d,i)=>`<button aria-label="${pretty(d)} · ${money(values[i])} spent" aria-pressed="${picked===d}" class="${now===d?'today':''}" onclick="pickDay('${d}')"><i style="height:${values[i]?Math.max(8,Math.round(48*values[i]/peak)):4}px"></i><span>${days[day(d)]}</span></button>`).join('')}
+ </div><div aria-live="polite">${summary}</div>`;
+}
+function moveWeek(n){
+ weekOffset=n?Math.min(0,weekOffset+n):0;
+ selectedDay='';
+ $('weekBox').innerHTML=weekly();
+}
+function pickDay(d){
+ selectedDay=selectedDay===d?'':d;
+ $('weekBox').innerHTML=weekly();
+}
+function walletStrip(){
+ const {bal}=calc();
+ return `<div class="walletStrip">${cash.map((name,i)=>`<button onclick="walletSheet(${i})">
+ <span>${sprite(accountIcon[i])}${name}</span>
+ <strong>${money(bal[i])}</strong></button>`).join('')}</div>`;
+}
+function walletSheet(i){
+ const w=cash[i],c=calc();
+ modal(w,`<div class="walletTotal">${sprite(accountIcon[i])}<b>${money(c.bal[i])}</b></div>
+ <div class="row">
+ ${btn('Expense',`entry({w:cash[${i}]})`,'primary')}
+ ${btn('Income',`entry({type:'Income',w:cash[${i}]})`,'pale')}</div>
+ ${btn('Transfer from '+w,`entry({type:'Transfer',w:cash[${i}]})`,'outline')}
+ ${btn('View transactions',`dlg.close();wallet(${i})`,'outline')}`)
+}
+function ledgerFeed(){
+ const recent=db.tx.slice(0,5);
+ return `<div class="spread feedHead">
+  <div class="tabs"><button aria-pressed="${!showBills}" onclick="feedTab(false)">Recent</button>
+  <button aria-pressed="${showBills}" onclick="feedTab(true)">Upcoming</button></div>
+  ${btn(showBills?'View plans':'View all',showBills?'go(3)':'go(1)')}</div>
+  ${showBills?upcoming():transactions(recent)}`;
+}
+function feedTab(bills){showBills=bills;$('feed').innerHTML=ledgerFeed()}
+function overview(){
+ const c=calc(),{guide}=stats();
+ return `<div class="home">
+ <div class="summary">
+ <div class="scene">
+ <button class="hero" onclick="breakdown()" aria-label="Available to spend ${money(c.available)}. Open breakdown">
+ <span class="heroLabel">Available to spend <b>›</b></span>
+ ${pixelText(money(c.available))}
+ <span class="daily"><b>${money(guide)}</b> for today</span>
+ </button>
+ <button class="bunny" aria-label="View savings goals" onclick="savings()">${sprite('coin')}</button>
+ </div>${walletStrip()}</div>
+ <form class="quick" onsubmit="event.preventDefault();reviewQuick()">
+ <button class="icon" type="button" aria-label="Quick entry examples" onclick="examples()">${sprite('pencil')}</button>
+ <input id="quick" aria-label="Quick transaction" type="text" placeholder="Try “120 lunch gcash”" autocomplete="off" enterkeyhint="go" maxlength="500">
+ <button class="review">Review</button>
+ </form>
+ <section class="panel weekBox" id="weekBox">${weekly()}</section>
+ <section class="panel feed" id="feed">${ledgerFeed()}</section>
+ <section class="panel goals">${head('Savings goals',btn('+ New goal','goal()'))}${goalList()}</section>
+ </div>`;
+}
+function goalList(){
+ return db.goals.map((g,i)=>meter(g.name,g.a,g.target,'goal('+i+')',true)).join('')||empty('Set aside money for a goal.')
+}
+function savings(){
+ modal('Savings goals',`<div class="walletTotal">${sprite('pouch')}<b>${money(calc().saved)}</b></div>
+ <div>${goalList()}</div>${btn('New goal','goal()','primary')}`)
+}
+function examples(){
+ const samples=['120 lunch gcash','2500 weekly allowance bpi','5000 scholarship bpi','Transfer 300 BPI to Cash','Pay 500 Metrobank from GCash','350 shoes SPayLater'];
+ const recent=db.tx.filter(t=>t.type==='Expense').slice(0,3);
+ modal('Quick entry',(recent.length?'<h3>Repeat today</h3>'+recent.map(t=>btn(esc(t.note||t.cat)+' · '+t.w+' · '+money(t.a),`entry({...db.tx[${db.tx.indexOf(t)}],date:today()})`,'outline')).join(''):'')+
+ '<p>Enter one amount per transaction, or tap an example to review.</p>'+samples.map(s=>btn(s,`entry(parse('${s}'))`,'outline')).join(''));
+}
+
 function wallets(detailed=false){
  const c=calc();return box('My wallets',cash.map((x,i)=>item(accountIcon[i],x,['Physical wallet','E-wallet','Bank account'][i],money(c.bal[i]),'wallet('+i+')')).join('')+(detailed?'<div class="row group">'+btn('Transfer',"entry({type:'Transfer'})",'pale')+btn('Opening balances','setup()','outline')+'</div>':''),detailed?money(c.total):btn('View all','go(2)'));
 }
@@ -108,25 +203,11 @@ function upcoming(){
  const c=calc(),list=db.plans.map((p,i)=>({...p,key:'Planner',act:'plan('+i+')'}));
  db.due.forEach((d,i)=>{if(c.bal[i+3]) list.push({date:d.date,a:Math.min(d.a||Infinity,c.bal[i+3]),name:credit[i],act:'debt('+i+')',key:accountIcon[i+3]})});
  list.sort((a,b)=>(a.date||'z').localeCompare(b.date||'z'));
- return box('Upcoming',list.slice(0,3).map(p=>item(p.key,p.name,dueText(p.date),money(p.a),p.act,p.date<today()?'red':'')).join('')||empty('No upcoming payments.'),btn('View plans','go(3)'));
-}
-function overview(){
- const c=calc(),{guide}=stats(),hr=(new Date().getUTCHours()+8)%24;
- return `<div class="banner"><div><h1>Good ${hr<12?'morning':hr<18?'afternoon':'evening'}${db.name?', '+esc(db.name):''}!</h1><p>${pretty(today(),{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</p></div></div>
- <div class="home">${calendar()}
- <section class="panel balance">${head('Available to spend',btn(icon(hide?'hide':'eye'),'hide=!hide;render()','icon'))}
- <div class="amount">${money(c.available)}</div>
- <div class="daily">${money(guide)} suggested today</div>
- ${btn('See breakdown','breakdown()')}</section>
- <section class="panel fast">${head('Quick entry',btn(icon('settings'),'entry()','icon'))}
- <form onsubmit="event.preventDefault();reviewQuick()"><textarea id="quick" aria-label="Quick transaction" placeholder="Try “120 lunch gcash”" maxlength="500"></textarea>
- <div class="spread">${btn('Use form','entry()')}<button class="primary">Review</button></div></form></section>
- ${wallets()}${upcoming()}
- ${box('Recent activity',transactions(db.tx.slice(0,5)),btn('View all','go(1)'),'full')}</div>`;
+ return list.map(p=>item(p.key==='Planner'?'calendar':p.key,p.name,dueText(p.date),money(p.a),p.act,p.date<today()?'red':'')).join('')||empty('No upcoming payments.');
 }
 function transactions(list){
  return list.map(t=>{
- const i=db.tx.indexOf(t),inc=t.type==='Income',move=t.type==='Transfer',pay=t.type==='Debt payment',key=inc?'income':move?'swap':pay?'metro':({Food:'food',Coffee:'coffee',Transport:'car',Shopping:'shopee'}[t.cat]||'other');
+ const i=db.tx.indexOf(t),inc=t.type==='Income',move=t.type==='Transfer',pay=t.type==='Debt payment',key=inc?'coin':move?'swap':pay?'metro':({Food:'food',Coffee:'coffee',Transport:'car',Shopping:'shopee'}[t.cat]||'other');
  return item(key,t.note||t.cat||t.type,[pretty(t.date),t.w+(t.to?' to '+t.to:''),t.note?t.cat||t.type:''].filter(Boolean).join(' · '),(inc?'+':move?'':'−')+money(t.a),'editTx('+i+')',inc?'green':'',credit.includes(t.w)?'On credit':'');
  }).join('')||empty('No transactions here yet.');
 }
@@ -135,7 +216,7 @@ function activity(){
  const list=db.tx.filter(t=>(period==='All dates'||(period==='This week'?t.date>=start():period==='This month'?t.date.slice(0,7)===today().slice(0,7):t.date===period))&&(!filter||[t.w,t.to,t.type,t.cat].includes(filter)));
  const total=type=>sum(list,t=>t.type===type?t.a:0);
  const flows=[['Income',total('Income')],['Expenses',total('Expense')],['Wallet outflow',total('Debt payment')+sum(list,t=>t.type==='Expense'&&cash.includes(t.w)?t.a:0)]];
- return `<section class="panel col"><div class="row">${select('Dates','period',[...new Set(['All dates','This week','This month',period])],period,'onchange="period=this.value;render()"')}${select('Filter','activityFilter',['All entries',...all,...types,...cats],filter||'All entries','onchange="filter=this.selectedIndex?this.value:null;render()"')} </div>
+ return `<section class="panel col"><div class="row">${select('Dates','dateRange',[...new Set(['All dates','This week','This month',period])],period,'onchange="period=this.value;render()"')}${select('Filter','activityFilter',['All entries',...all,...types,...cats],filter||'All entries','onchange="filter=this.selectedIndex?this.value:null;render()"')} </div>
  <div class="note col">${flows.map(([t,n])=>detail(t,money(n))).join('')}<small>Wallet outflow counts purchases paid from wallets and debt payments. Expenses include credit purchases. Transfers stay between your wallets.</small></div><div>${transactions(list)}</div></section>`;
 }
 function debts(){
@@ -154,21 +235,55 @@ function meter(label,a,b,act,goal=false){
 }
 function planner(){
  let {s,now,used}=stats();return `<div class="grid"><div class="col">
- ${box('Savings goals',db.goals.map((g,i)=>meter(g.name,g.a,g.target,'goal('+i+')',true)).join('')||empty('Set aside money for a goal.'),btn('+ New goal','goal()'))}
- ${box('Planned expenses',db.plans.map((p,i)=>item('Planner',p.name,dueText(p.date),money(p.a),'plan('+i+')',p.date<now?'red':'')).join('')||empty('Reserve money for upcoming expenses.'),btn('+ New plan','plan()'))}
+ ${box('Savings goals',goalList(),btn('+ New goal','goal()'))}
+ ${box('Planned expenses',db.plans.map((p,i)=>item('calendar',p.name,dueText(p.date),money(p.a),'plan('+i+')',p.date<now?'red':'')).join('')||empty('Reserve money for upcoming expenses.'),btn('+ New plan','plan()'))}
  ${debts()}
  </div>${box('Spending limits',`<p>${range(s)} · Resets on ${days[db.start]}</p>`+((db.week?meter('Weekly',used,db.week,'budgets()'):'')+(db.daily?meter('Today',spent(now),db.daily,'budgets()'):'')+cats.filter(k=>db.limits[k]).map(k=>meter(k,spent(s,now,k),db.limits[k],'budgets()')).join('')||empty('Add a daily, weekly or category limit.'))+'<p class="note group">Category limits apply to the week. All limits are optional and never block a transaction.</p>',btn('Edit limits','budgets()'))}</div>`;
 }
-function render(){
- shownDate=today();$('nav').innerHTML=pages.map((p,i)=>btn(icon(p)+p,'go('+i+')',i===page?'active':'')).join('')+btn(icon('plus')+'Add','entry()','mobileadd');
- app.innerHTML=`<div class="spread title"><h2>${pages[page]}</h2><div class="line">
- ${demo?btn('Sample data <span>Set up my balances</span>','setup()','demo'):''}
- ${btn(icon('plus')+'Add transaction','entry()','primary add')}</div></div>
- ${storageIssue?'<p class="note bad">Storage unavailable. Changes may be temporary. Export a backup before closing.</p>':''}
- ${[overview,activity,accounts,planner][page]()}`;
- document.querySelectorAll('.balance .icon,.fast .icon,.prev').forEach((b,i)=>b.setAttribute('aria-label',['Previous month','Next month','Toggle amounts','Transaction form'][i]));
-}
 
+function toggleAmounts(){
+ const draft=$('quick')?.value||'';
+ hide=!hide;render();
+ if($('quick'))$('quick').value=draft;
+}
+function render(){
+ shownDate=today();
+ const navitem=i=>`<button aria-current="${i===page?'page':'false'}" onclick="go(${i})">${sprite(['home','book','cash','calendar'][i])}<span>${i?pages[i]:'Home'}</span></button>`;
+ $('nav').innerHTML=navitem(0)+navitem(1)+btn(icon('plus')+'<span>Add</span>','entry()','add')+navitem(2)+navitem(3);
+ $('privacy').innerHTML=icon(hide?'hide':'eye');
+ $('privacy').setAttribute?.('aria-label',hide?'Show amounts':'Hide amounts');
+ $('stamp').innerHTML=`<button onclick="calendar()" aria-label="Open calendar">${pretty(today(),{weekday:'short',month:'short',day:'numeric'})}</button>`;
+ app.innerHTML=`${demo?btn('Sample data <span>Set up my balances</span>','setup()','demo'):''}
+ ${storageIssue?'<p class="note bad">Storage unavailable. Changes may be temporary. Export a backup before closing.</p>':''}
+ ${page?`<div class="spread pagetitle"><h1>${pages[page]}</h1>${page===1?btn('Calendar','calendar()'):''}</div>`:''}
+ ${[overview,activity,accounts,planner][page]()}`;
+ if(!page){
+  const chart=$('weekBox');
+  let origin;
+  chart.addEventListener?.('touchstart',e=>{origin=e.touches.length===1?e.touches[0]:null},{passive:true});
+  chart.addEventListener?.('touchend',e=>{
+   if(!origin)return;
+   const end=e.changedTouches[0],dx=end.clientX-origin.clientX;
+   if(Math.abs(dx)>55&&Math.abs(dx)>1.7*Math.abs(end.clientY-origin.clientY))moveWeek(dx>0?-1:1);
+   origin=null;
+  },{passive:true});
+ }
+}
+function useType(n){
+ $('type').selectedIndex=n;
+ const old=val('w');
+ txFields({w:old});
+ document.querySelectorAll('#typeBar button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
+}
+function fillAmount(n){
+ $('a').value=String(n);
+ if(document.activeElement?.tagName==='INPUT')document.activeElement.blur();
+}
+function switchWallet(w){
+ $('w').value=w;
+ document.querySelectorAll('#walletBar button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===w));
+ if(val('type')===types[2]&&val('to')===w)$('to').value=cash.find(x=>x!==w);
+}
 
 const clone=()=>structuredClone(db);
 const input=(label,id,val='',attr='')=>`<label>${label}<input id="${id}" value="${esc(val)}" ${attr}></label>`;
@@ -181,6 +296,8 @@ function modal(title,body,action,fn,extra=''){
  `<form id="editor" class="col">${body}<p class="note bad" hidden id="err" role="alert"></p>${action?'<button class="primary">'+action+'</button>':''}${extra}</form>`;
  dlg.setAttribute('aria-label',title);$('editor').onsubmit=e=>{e.preventDefault();if(fn)fn()};
  if(!dlg.open)dlg.showModal();dlg.scrollTop=0;
+ // Keep the active form above the Safari keyboard.
+ dlg.onfocusin=e=>{if(e.target.matches('input,select'))setTimeout(()=>{if(document.activeElement===e.target)e.target.scrollIntoView({block:'nearest'})},220)};
 }
 function setup(){
  const d=demo?blank():clone();
@@ -228,21 +345,29 @@ function debt(i){
  },(b?btn('Record payment','payDebt('+i+')','pale'):'')+btn('Log a purchase','entry({w:credit['+i+']})','outline')+btn('View history','dlg.close();wallet('+(i+3)+')'));
 }
 function payDebt(i){entry({type:types[3],to:credit[i],a:Math.min(db.due[i].a||Infinity,calc().bal[3+i])})}
+function editTx(i){entry(db.tx[i],i)}
 function txFields(t={}){
  const n=types.indexOf(val('type')),from=n===0?all:cash,w=from.includes(t.w)?t.w:db.last;
- $('fields').innerHTML=(n<2?select(n?'Source':'Category','cat',n?sources:cats,t.cat):'')+
- select(n===1?'Received in':'Paid from','w',from,w)+
- (n>1?select(n===2?'Transfer to':'Pay off','to',n===2?cash:credit,t.to||(n===2?cash.find(x=>x!==w):credit[0])):'')+
- (n===3?note('This reduces debt and wallet cash together. Log interest and fees separately as expenses.'):'');
+ $('fields').innerHTML=`<div class="walletChoices"><h3>${n===1?'Received in':'Paid from'}</h3>
+ <div id="walletBar" class="walletBar">${from.map(x=>`<button type="button" aria-pressed="${w===x}" onclick="switchWallet('${x}')">${x}</button>`).join('')}</div>
+ <div hidden>${select('Wallet','w',from,w)}</div></div>`+
+ (n<2?select(n?'Source':'Category','cat',n?sources:cats,t.cat):select(n===2?'Transfer to':'Pay off','to',n===2?cash:credit,t.to||(n===2?cash.find(x=>x!==w):credit[0])))+
+ (n===3?note('A payment reduces your wallet and debt together. Record fees separately.'):'');
 }
-function editTx(i){entry(db.tx[i],i)}
 function entry(t={},i=-1,pi=-1){
+ const labels=['Expense','Income','Transfer','Pay debt'];
+ const n=Math.max(types.indexOf(t.type),0);
  modal(i>=0?'Edit transaction':pi>=0?'Pay planned expense':'Add transaction',
- select('Type','type',pi>=0?['Expense']:types,t.type,'onchange="txFields()"')+
- num('Amount','a',t.a,true,'class="money"')+'<div id="fields" class="col"></div>'+
+ `<div hidden>${select('Type','type',types,types[n])}</div>`+
+ (pi>=0?'':`<div class="typeBar" id="typeBar">${labels.map((l,j)=>`<button type="button" aria-pressed="${n===j}" onclick="useType(${j})">${l}</button>`).join('')}</div>`)+
+ `<div>${num('Amount','a',t.a,true,'class="money"')}`+
+ (!t.a?`<div class="presets">${[20,50,100,150,200].map(a=>btn('₱'+a,'fillAmount('+a+')','preset')).join('')}</div>`:'')+'</div>'+
+ '<div id="fields" class="col"></div>'+
+ `<details ${t.note||i>=0||t.date&&t.date!==today()?'open':''}><summary>Note & date <span>${!t.date||t.date===today()?'Today':pretty(t.date)}</span></summary><div class="row">`+
  input('Note (optional)','memo',t.note,'maxlength="130" placeholder="e.g. Lunch"')+
- input('Date','date',t.date||today(),'required type="date" max="'+today()+'"')+
- (demo?note('Sample mode resets on reload. Choose Set up my balances to keep personal entries.'):''),
+ input('Date','date',t.date||today(),'required type="date" max="'+today()+'"')+'</div></details>'+
+ (demo?'<p class="hint">Sample entries reset on reload.</p>':''),
+ 
  i>=0?'Save changes':'Save transaction',()=>{
  const d=clone(),x={type:val('type'),a:amount('a'),w:val('w'),to:$('to')?val('to'):'',cat:$('cat')?val('cat'):'',date:val('date'),note:val('memo')};
  if(x.w===x.to)return error('Choose two different wallets.');
@@ -260,7 +385,7 @@ function entry(t={},i=-1,pi=-1){
  if(x.type===types[0]&&x.date>=start()&&d.limits[x.cat]&&sum(d.tx,y=>y.cat===x.cat&&y.date>=start()?y.a:0)>d.limits[x.cat])msg+=' · Over '+x.cat.toLowerCase()+' limit';
  commit(d,msg);
  },i<0?'':btn('Delete transaction',"dropItem('tx',"+i+")",'danger'));
- txFields(t);if(!t.a)$('a').focus()
+ txFields(t);if(!t.a && window.matchMedia('(pointer:fine)').matches)$('a').focus()
 }
 
 
@@ -282,11 +407,11 @@ function parse(text){
  return {type:types[0],a,w:cc||w,cat,note:note.slice(0,1).toUpperCase()+note.slice(1,130)}
 }
 function reviewQuick(){
- const t=parse(val('quick'));if(!t)return modal('Quick entry',note('Enter one transaction at a time with one positive amount. Tap an example to review it.')+['120 lunch gcash','2500 weekly allowance bpi','5000 scholarship bpi','Transfer 300 BPI to Cash','Pay 500 Metrobank from GCash','350 shoes SPayLater'].map(s=>btn(s,"entry(parse('"+s+"'))",'outline')).join(''));
+ const t=parse(val('quick'));if(!t)return examples();
  entry(t)
 }
 function showSettings(){
- modal('Settings',note(demo?'Sample mode resets when you reload. Start fresh to save your own entries.':'Data is stored only in this browser on this device. Clearing site data removes your entries. Keep backups private. No bank connection or sync.')+
+ modal('Settings', (db.name?'<h3>'+esc(db.name)+'</h3>':'')+note(demo?'Sample mode resets when you reload. Start fresh to save your own entries.':'Data is stored only in this browser on this device. Clearing site data removes your entries. Keep backups private. No bank connection or sync.')+
  btn(demo?'Set up my balances':'Name & opening balances','setup()','primary')+btn('Spending limits','budgets()','pale')+
  (demo?'':btn('Download backup','backup()','outline'))+
  '<label>Restore a backup<input type="file" accept=".json,application/json" onchange="restore(this)"></label>');
@@ -308,6 +433,31 @@ async function restore(input){
  try{const d=JSON.parse(await input.files[0].text());if(!valid(d))throw Error();
  modal('Restore backup',note('Replace current entries with '+d.tx.length+' transactions from this backup? Download your current data first if you need it.'),'Replace and restore',()=>{const was=demo;demo=false;if(!commit(d,'Backup restored',false))demo=was;else go(0)})
  }catch{error('Choose a valid Ipon JSON backup. Your current data is unchanged.')}
+}
+// Start a downward dismissal only on the handle or sheet title, outside the form.
+if(dlg.addEventListener){
+ let grip=null;
+ dlg.addEventListener('touchstart',e=>{
+  const point=e.touches[0];
+  grip=e.touches.length===1 && point.clientY-dlg.getBoundingClientRect().top<58 && dlg.scrollTop===0 ? point:null;
+ },{passive:true});
+ dlg.addEventListener('touchend',e=>{
+  if(!grip)return;
+  const end=e.changedTouches[0],dy=end.clientY-grip.clientY;
+  if(dy>75 && dy>Math.abs(end.clientX-grip.clientX)*1.5)dlg.close();
+  grip=null;
+ },{passive:true});
+}
+if(window.visualViewport){
+ const fitSheet=()=>{
+  const v=window.visualViewport;
+  if(!dlg.open||v.scale!==1)return;
+  dlg.style.setProperty('--visible',v.height+'px');
+  dlg.style.setProperty('--raise',Math.max(0,window.innerHeight-v.offsetTop-v.height)+'px');
+ };
+ window.visualViewport.addEventListener('resize',fitSheet);
+ window.visualViewport.addEventListener('scroll',fitSheet);
+ dlg.addEventListener('close',()=>{dlg.style.removeProperty('--visible');dlg.style.removeProperty('--raise')});
 }
 window.addEventListener('focus',()=>{if(shownDate!==today()&&!dlg.open){month=today().slice(0,7)+'-01';render()}});
 window.addEventListener('storage',e=>{if(e.key===key&&e.newValue){db=JSON.parse(e.newValue);demo=false;dlg.close();clearToast();render();toast('Balances refreshed from another tab')}});

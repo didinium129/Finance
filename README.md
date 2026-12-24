@@ -21,3 +21,13 @@ Entries use local storage in the current browser. There is no automatic sync, ba
 - Available funds deduct outstanding debt, planned expenses and savings allocations from wallet balances. Credit repayments reduce both cash and debt. A transfer changes only the two wallets.
 - The next payment amount and date are manual reminders. Update them after paying or editing a repayment. No automatic statement imports, interest calculations or notifications.
 - Spending limits are optional. Week boundaries follow your chosen day and dates follow Philippine time.
+
+## Phone controls
+
+- Tap a wallet for a preselected payment method. Use the center **Add** button to choose a transaction type, amount and wallet.
+- Tap the pencil next to Quick Entry for recent expenses you can repeat. Check the details before saving.
+- Swipe the weekly chart sideways or use its buttons to change weeks. Tap a bar for a daily total, then **View day** for the entries. Tap the date in the header to browse a full month.
+- Tap the balance for its calculation, the rabbit for savings goals or the eye to mask dashboard amounts.
+- The phone layout respects the screen edges and supports reduced motion. The new version uses the same storage key and backup format as the original.
+
+Run `node test.cjs` to check the ledger calculations and dashboard rendering.

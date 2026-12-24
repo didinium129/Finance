@@ -9,6 +9,7 @@ const ctx = vm.createContext({
   localStorage: {getItem() {}},
   assert, console
 })
+vm.runInContext(fs.readFileSync(file.replace('app.js','pixels.js'), 'utf8'), ctx)
 vm.runInContext(fs.readFileSync(file, 'utf8'), ctx)
 vm.runInContext(`
 assert.ok(valid(JSON.parse(JSON.stringify(sample()))))
@@ -48,3 +49,21 @@ assert.equal(stats().guide, 0)
 assert.equal(start('2026-12-24',1), '2026-12-21')
 console.log('Ledger, quick entry, date, budget and backup checks passed.')
 `, ctx)
+vm.runInContext(`
+assert.match(overview(), /View savings goals/)
+assert.match(overview(), /Quick transaction/)
+assert.match(weekly(), /This week/)
+selectedDay=today()
+assert.match(weekly(), /View day/)
+weekOffset=-1
+assert.doesNotMatch(weekly(), /View day/)
+hide=true
+assert.doesNotMatch(overview(), /₱[0-9]/)
+hide=false
+assert.match(pixelText(fmt(-123456789)), /−₱1,234,567.89/)
+assert.match(pixelText('₱0'), /aria-label="₱0"/)
+for (const view of [overview,planner,accounts,activity]) {
+ assert.doesNotMatch(view(), /undefined|NaN/)
+}
+console.log('Home, date selection, amount masking and secondary views passed.')
+`,ctx)
