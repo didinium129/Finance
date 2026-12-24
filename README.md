@@ -1,5 +1,9 @@
 # Ipon
 
+## [🍂 Open Ipon](https://ipon-pocket-6w4r.sana129129.chatgpt.site)
+
+Sign in with the owner’s ChatGPT account. Use the same browser and device to see your saved entries.
+
 A personal peso tracker with an autumn journal dashboard. The sample ledger is fictional. Choose **Set up my balances** to begin with an empty transaction history.
 
 ## Run locally
