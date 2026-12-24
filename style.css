@@ -286,14 +286,11 @@ dialog .head{touch-action:none}
  nav .add{min-height:44px;width:48px}
 }
 
-/* The amount on the switch is the full balance, even when the deduction is off. */
-.cardSwitch{display:flex;align-items:center;gap:9px;width:100%;min-height:48px;padding:7px 12px;border:1px solid #d8b583;border-radius:7px;background:#fff1d6;text-align:left;font-size:.9rem;line-height:1.28}
-.summary .cardSwitch{border:0;border-top:1px solid #ddbd8a;border-radius:0}
-.cardSwitch:focus-visible{outline-offset:-3px}
-.cardSwitch .sprite{width:22px;height:22px}
-.cardSwitch strong{text-align:left;overflow-wrap:anywhere;font-family:var(--mono);letter-spacing:-.04em}
-.switchTrack{margin-left:auto;display:flex;align-items:center;justify-content:space-between;gap:4px;flex:none;padding:3px 5px;border:2px solid #593b2c;border-radius:6px;color:#fff9ec;background:#796254;font:700 .813rem var(--mono)}
-.switchTrack::before{content:'';width:16px;height:16px;background:var(--paper);border-radius:2px;box-shadow:0 1px #422918}
-.cardSwitch[aria-checked=true] .switchTrack{background:#466532;flex-direction:row-reverse}
-.cardSwitch[aria-checked=false] strong{font-weight:500;color:#77523d}
-@media(max-width:380px){.cardSwitch{gap:6px;padding-inline:8px;font-size:.84rem}}
+/* A 44px target keeps the pixel card easy to tap. */
+.cardSwitch{position:relative;display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:8px}
+.scene .cardSwitch{position:absolute;right:2px;top:2px;z-index:1}
+.cardSwitch::before{content:'';position:absolute;inset:4px;border:2px solid var(--edge);border-radius:7px;background:var(--paper);box-shadow:0 2px #75482e}
+.cardSwitch .sprite{position:relative;width:24px;height:24px}
+.cardSwitch[aria-checked=false] .sprite{filter:grayscale(1);opacity:.72}
+.cardSwitch[aria-checked=false]::after{content:'';position:absolute;width:30px;height:3px;background:#8d331c;box-shadow:0 0 0 1px var(--paper);transform:rotate(-45deg)}
+.cardInfo{display:flex;align-items:center;gap:10px}

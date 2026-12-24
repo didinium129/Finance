@@ -163,13 +163,9 @@ function ledgerFeed(){
   ${showBills?upcoming():transactions(recent)}`;
 }
 function feedTab(bills){showBills=bills;$('feed').innerHTML=ledgerFeed()}
-function cardSwitch(c){
+function cardSwitch(){
  const on=db.deductMetrobank!==false;
- return `<button class="cardSwitch" type="button" role="switch" aria-label="Deduct Metrobank from available to spend" aria-checked="${on}" onclick="toggleCard(this)">
-  ${sprite('metro')}
-  <strong>${money(c.bal[3])}</strong>
-  <span class="switchTrack" aria-hidden="true">${on?'On':'Off'}</span>
- </button>`;
+ return `<button class="cardSwitch" type="button" role="switch" aria-label="Deduct Metrobank from available to spend" aria-checked="${on}" title="Metrobank deduction ${on?'on':'off'}" onclick="toggleCard(this)">${sprite('metro')}</button>`;
 }
 function toggleCard(button){
  const inDialog=dlg.contains(button);
@@ -199,7 +195,8 @@ function overview(){
  <span class="daily"><b>${money(guide)}</b> for today</span>
  </button>
  <button class="bunny" aria-label="View savings goals" onclick="savings()">${sprite('coin')}</button>
- </div>${walletStrip()}${cardSwitch(c)}</div>
+ ${cardSwitch()}
+ </div>${walletStrip()}</div>
  <form class="quick" onsubmit="event.preventDefault();reviewQuick()">
  <button class="icon" type="button" aria-label="Quick entry examples" onclick="examples()">${sprite('pencil')}</button>
  <input id="quick" aria-label="Quick transaction" type="text" placeholder="Try “120 lunch gcash”" autocomplete="off" enterkeyhint="go" maxlength="500">
@@ -254,8 +251,8 @@ function accounts(){return `<div class="grid"><div class="col">${wallets(true)}$
 function math(){
  const c=calc(),s=stats();return `<div class="col group">${[['Wallets',c.total],['Metrobank deduction',-c.cardDeduction],['SPayLater',-c.bal[4]],['Planned expenses',-c.reserved],['Protected savings',-c.saved]].map(([a,b])=>detail(a,money(b))).join('')}
  <div class="note ${c.available<0?'bad':''}">${detail(c.available<0?'Shortfall':'Available',money(Math.abs(c.available)))}<br>${detail('Suggested today',money(s.guide))}</div>
- ${cardSwitch(c)}
- <p>${db.deductMetrobank===false?'Metrobank is excluded from available funds. You still owe the card balance.':'Available funds exclude the full unpaid Metrobank balance.'} SPayLater stays deducted. Card purchases still count toward spending limits.</p>
+ <div class="cardInfo">${cardSwitch()}
+ <p>${db.deductMetrobank===false?'Metrobank is excluded from available funds. You still owe the card balance.':'Available funds exclude the full unpaid Metrobank balance.'} SPayLater stays deducted. Card purchases still count toward spending limits.</p></div>
  <p>The daily suggestion divides the smaller of available funds and remaining weekly budget across ${s.remaining} day${s.remaining===1?'':'s'}, including today. Your remaining daily limit also applies. Category limits are tracked separately.</p>${btn('Edit spending limits','budgets()','pale')}</div>`;
 }
 function breakdown(){modal('Balance breakdown',math())}

@@ -18,7 +18,7 @@ Entries use local storage in the current browser. There is no automatic sync, ba
 
 - Quick entry accepts one transaction at a time. Try `120 lunch gcash`, `2500 allowance bpi`, `3000 scholarship bpi`, `transfer 300 BPI to Cash`, or `pay 500 Metrobank from GCash`. Review the suggested fields before saving. Parsing uses local rules.
 - Wallets hold cash. Metrobank and SPayLater track debt. Enter purchases when made and record repayments separately. Record fees as expenses.
-- Available funds deduct outstanding debt, planned expenses and savings allocations from wallet balances by default. Switch **Deduct Metrobank** off below the wallets or in the balance breakdown to exclude the card from this calculation and the daily suggestion. The switch leaves SPayLater, outstanding balances, upcoming payments and recorded spending unchanged. Your choice is saved with your ledger. Credit repayments reduce both cash and debt. A transfer changes only the two wallets.
+- Available funds deduct outstanding debt, planned expenses and savings allocations from wallet balances by default. Tap the card icon at the top right of the illustration or in the balance breakdown until it is crossed out to exclude the card from this calculation and the daily suggestion. The switch leaves SPayLater, outstanding balances, upcoming payments and recorded spending unchanged. Your choice is saved with your ledger. Credit repayments reduce both cash and debt. A transfer changes only the two wallets.
 - The next payment amount and date are manual reminders. Update them after paying or editing a repayment. No automatic statement imports, interest calculations or notifications.
 - Spending limits are optional. Week boundaries follow your chosen day and dates follow Philippine time.
 
