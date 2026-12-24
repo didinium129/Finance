@@ -1,8 +1,10 @@
 # Ipon
 
-## [🍂 Open Ipon](https://ipon-pocket-6w4r.sana129129.chatgpt.site)
+## [🍂 Open Ipon on GitHub Pages](https://didinium129.github.io/Finance/)
 
-Sign in with the owner’s ChatGPT account. Use the same browser and device to see your saved entries.
+No sign-in required. Bookmark this link and use the same browser and device for your ledger.
+
+If you already use the [private version](https://ipon-pocket-6w4r.sana129129.chatgpt.site), select **Settings → Download backup** there. Then open GitHub Pages and select **Settings → Restore a backup**. The two sites keep separate records. Restoring replaces the destination ledger.
 
 A personal peso tracker with an autumn journal dashboard. The sample ledger is fictional. Choose **Set up my balances** to begin with an empty transaction history.
 
