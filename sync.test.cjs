@@ -252,6 +252,64 @@ async function allowanceChecks(){
  console.log('Expense exclusions, edits, actual spending, credit balances, resets, history, backup and sync passed.');
 }
 
+async function weeklyIncomeChecks(){
+ remote=null;
+ const phone=device(),mac=device();
+ const {js,el,submit}=phone;
+ js("demo=false;commit({...blank(),week:300000,open:[500000,0,0,0,0],tx:[{date:today(),type:'Expense',cat:'Food',w:'Cash',to:'',note:'Lunch',a:18000}]},'start')");
+ await phone.login(true);await phone.click("choose('push')");
+ await mac.login(false);await mac.click("choose('pull')");
+ for(const device of [phone,mac])device.js('dlg.close()');
+ function fill(type,cat,amount,w='GCash'){
+  for(const [id,v] of Object.entries({type,cat,a:String(amount),w,date:js('today()'),to:'',memo:''}))el(id).value=v;
+ }
+ const before=js('JSON.stringify(db)');
+ fill('Income','Weekly allowance',2500);
+ el('quick').value='2500 weekly allowance gcash';
+ js('reviewQuick()');
+ assert.match(el('dialog').innerHTML,/resets your weekly budget to ₱3,000/);
+ assert.match(el('fields').innerHTML,/selected>Weekly allowance/);
+ assert.equal(el('allowanceHint').hidden,false);
+ assert.equal(js('JSON.stringify(db)'),before);
+ await submit();
+ assert.equal(js('calc().bal[1]'),250000);
+ assert.equal(js('stats().left'),300000);
+ assert.equal(js('spent(today())'),18000);
+ assert.match(el('toast').innerHTML,/Weekly budget reset/);
+ assert.ok(js('valid(clone())'));
+ await mac.fire('tick');
+ assert.equal(mac.js('stats().left'),300000);
+ assert.equal(mac.js('calc().bal[1]'),250000);
+ js('undoChange()');await phone.flush();
+ assert.equal(js('JSON.stringify(db)'),before);
+ await mac.fire('tick');assert.equal(mac.js('stats().left'),282000);
+ fill('Income','Weekly allowance',3000);
+ js("entry({type:'Income',a:300000})");await submit();
+ fill('Expense','Food',100);
+ js("entry({a:10000})");await submit();
+ assert.equal(js('stats().left'),290000);
+ fill('Income','Weekly allowance',3100);
+ js('editTx(1)');assert.doesNotMatch(el('dialog').innerHTML,/allowanceHint/);await submit();
+ assert.equal(js('stats().left'),290000);
+ for(const source of ['Scholarship','Other income']){
+  fill('Income',source,500);
+  js("entry({type:'Income',a:50000})");
+  assert.equal(el('allowanceHint').hidden,true);
+  await submit();assert.equal(js('stats().left'),290000);
+ }
+ fill('Income','Weekly allowance',700);
+ el('quick').value='700 baon gcash';
+ js('reviewQuick()');await submit();
+ assert.equal(js('db.weekReset.cycle'),2);
+ assert.equal(js('stats().left'),300000);
+ assert.equal(js('spent(today())'),28000);
+ assert.equal(device(phone.localStorage).js('stats().left'),300000);
+ await mac.fire('tick');
+ assert.equal(mac.js('db.weekReset.cycle'),2);
+ assert.equal(mac.js('stats().left'),300000);
+ console.log('Weekly allowance resets, quick entry, repeated income, edits, other income, Undo and sync passed.');
+}
+
 (async()=>{
  const a=device(),b=device();
  a.js("demo=false;commit({...blank(),open:[100000,0,0,0,0]},'start')");
@@ -290,5 +348,6 @@ async function allowanceChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
+ await weeklyIncomeChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 

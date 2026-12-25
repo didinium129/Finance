@@ -126,6 +126,9 @@ function calendar(){
 function resetIcon(){
  return `<button type="button" class="icon resetWeek" title="Reset weekly spending" aria-label="Reset weekly spending" onclick="resetWeek()">${icon('reset')}</button>`;
 }
+function restartWeeklyCounter(d,now){
+ d.weekReset={date:now,cycle:(d.weekReset?.cycle||0)+1};
+}
 function resetWeek(){
  const {used,now,s}=stats();
  if(!db.week)return;
@@ -136,7 +139,7 @@ function resetWeek(){
   'Reset counter',()=>{
    if(today()!==now)return error('The date changed. Reopen the weekly budget to try again.');
    const d=clone();
-   d.weekReset={date:now,cycle:(d.weekReset?.cycle||0)+1};
+   restartWeeklyCounter(d,now);
    const draft=$('quick')?.value;
    if(commit(d,'Weekly counter reset')&&draft&&$('quick'))$('quick').value=draft;
   },btn('Cancel','dlg.close()','outline'));
@@ -447,14 +450,22 @@ function debt(i){
 }
 function payDebt(i){entry({type:types[3],to:credit[i],a:Math.min(db.due[i].a||Infinity,calc().bal[3+i])})}
 function editTx(i){entry(db.tx[i],i)}
+function isWeeklyAllowance(type,source){
+ return type===types[1]&&source===sources[0];
+}
+function updateAllowanceHint(){
+ const hint=$('allowanceHint');
+ if(hint)hint.hidden=!isWeeklyAllowance(val('type'),$('cat')?.value);
+}
 function txFields(t={}){
  const n=types.indexOf(val('type')),from=n===0?all:cash,w=from.includes(t.w)?t.w:db.last;
  $('weeklyChoice').hidden=n!==0;
  $('fields').innerHTML=`<div class="walletChoices"><h3>${n===1?'Received in':'Paid from'}</h3>
  <div id="walletBar" class="walletBar">${from.map(x=>`<button type="button" aria-pressed="${w===x}" onclick="switchWallet('${x}')">${x}</button>`).join('')}</div>
  <div hidden>${select('Wallet','w',from,w)}</div></div>`+
- (n<2?select(n?'Source':'Category','cat',n?sources:cats,t.cat):select(n===2?'Transfer to':'Pay off','to',n===2?cash:credit,t.to||(n===2?cash.find(x=>x!==w):credit[0])))+
+ (n<2?select(n?'Source':'Category','cat',n?sources:cats,t.cat,n?'onchange="updateAllowanceHint()"':''):select(n===2?'Transfer to':'Pay off','to',n===2?cash:credit,t.to||(n===2?cash.find(x=>x!==w):credit[0])))+
  (n===3?note('A payment reduces your wallet and debt together. Record fees separately.'):'');
+ updateAllowanceHint();
 }
 function entry(t={},i=-1,pi=-1){
  const labels=['Expense','Income','Transfer','Pay debt'];
@@ -465,6 +476,7 @@ function entry(t={},i=-1,pi=-1){
  `<div>${num('Amount','a',t.a,true,'class="money"')}`+
  (!t.a?`<div class="presets">${[20,50,100,150,200].map(a=>btn('₱'+a,'fillAmount('+a+')','preset')).join('')}</div>`:'')+'</div>'+
  '<div id="fields" class="col"></div>'+
+ (i<0&&db.week?`<p class="hint" id="allowanceHint" hidden>Saving this allowance resets your weekly budget to ${money(db.week)}.</p>`:'')+
  `<label class="weeklyChoice" id="weeklyChoice"><input type="checkbox" id="includeWeekly" ${i<0||t.inWeeklyBudget!==false?'checked':''}>Include in weekly budget</label>`+
  `<details ${t.note||i>=0||t.date&&t.date!==today()?'open':''}><summary>Note & date <span>${!t.date||t.date===today()?'Today':pretty(t.date)}</span></summary><div class="row">`+
  input('Note (optional)','memo',t.note,'maxlength="130" placeholder="e.g. Lunch"')+
@@ -488,6 +500,11 @@ function entry(t={},i=-1,pi=-1){
  else if(p.a)p.a-=x.a;
  }
  let msg=i<0?'Transaction saved':'Changes saved';
+ // Save income and reset together so Undo, offline saves and sync cover both.
+ if(i<0&&d.week&&x.a>0&&isWeeklyAllowance(x.type,x.cat)){
+  restartWeeklyCounter(d,today());
+  msg='Allowance saved · Weekly budget reset';
+ }
  if(x.type===types[3]||db.tx[i]?.type===types[3])msg+=' · Check the next due date in Wallets';
  if(x.type===types[0]&&x.date>=start()&&d.limits[x.cat]&&sum(d.tx,y=>y.cat===x.cat&&y.date>=start()?y.a:0)>d.limits[x.cat])msg+=' · Over '+x.cat.toLowerCase()+' limit';
  commit(d,msg);
