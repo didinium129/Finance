@@ -335,3 +335,27 @@ dialog .head{touch-action:none}
 @media(min-width:901px) and (max-width:1080px){#stamp{display:none}}
 @media(max-width:387px){#stamp{display:none}}
 
+
+/* Compre */
+.studyGrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.studyGrid .spread{flex-wrap:wrap;gap:6px}
+.studyGrid .panel.col,.studyGrid #techniques{gap:10px}
+.examHero{background:linear-gradient(125deg,#fff7df,#ffe0ac)}
+.examDate{display:flex;align-items:center;gap:10px;font:800 1.42rem var(--mono);letter-spacing:-.06em}
+.examDate .sprite{width:32px;height:32px}
+.studyGrid progress{display:block;border:0;background:#f1dbb9;border-radius:3px;overflow:hidden}
+.studyGrid progress::-webkit-progress-bar{background:#f1dbb9}
+.studyGrid progress::-webkit-progress-value{background:repeating-linear-gradient(to right,#65864c 0 15px,#78965c 15px 17px)}
+.studyGrid progress::-moz-progress-bar{background:#65864c}
+.studyToday h2{color:var(--rust)}
+.studyTask,.studySubject{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;min-height:44px;border-bottom:1px dashed #d8bc96;text-align:left;width:100%}
+.studyTask span,.studySubject span{flex:1;overflow-wrap:anywhere}
+.studySubject{font-size:.87rem}
+.studySubject small{width:38px;text-align:right}
+.studyTask b{color:var(--rust);font-size:.84rem}
+.studyGrid .note{overflow-wrap:anywhere}
+.techTabs{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+.techTabs button{min-height:44px;border-radius:6px;background:#f7e6cd;font-size:.88rem}
+.techTabs [aria-pressed=true]{background:#557143;color:#fff}
+#techniques .spread button{flex:auto;padding:9px;font-size:.86rem}
+@media(max-width:900px){.studyGrid{grid-template-columns:minmax(0,1fr);gap:14px}}
