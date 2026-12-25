@@ -359,3 +359,37 @@ dialog .head{touch-action:none}
 .techTabs [aria-pressed=true]{background:#557143;color:#fff}
 #techniques .spread button{flex:auto;padding:9px;font-size:.86rem}
 @media(max-width:900px){.studyGrid{grid-template-columns:minmax(0,1fr);gap:14px}}
+
+/* Keep Add on the center line, including at small iPhone widths. */
+#nav .moneyTab{display:none}
+#nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 60px repeat(3,minmax(0,1fr));gap:6px}
+#nav button{flex-direction:column;gap:4px;font-size:14px;line-height:1.15;padding:6px 0;min-height:56px}
+#nav .add{order:0;justify-self:center;width:54px}
+#nav .add svg{width:24px;height:24px}
+#editor .outline .sprite{width:24px;height:24px}
+@media(min-width:901px) and (min-height:501px),(min-width:901px) and (pointer:fine){
+ .topline{display:grid;grid-template-columns:136px minmax(0,1fr) 136px;gap:12px}
+ #stamp{display:none}
+ .tools{justify-self:end}
+ .brand{justify-self:start}
+}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
+ #nav{grid-template-columns:repeat(2,minmax(0,1fr)) 58px repeat(2,minmax(0,1fr));gap:4px;padding:8px max(6px,env(safe-area-inset-left),env(safe-area-inset-right)) calc(8px + var(--safe))}
+ #nav .wideTab{display:none}
+ #nav .moneyTab{display:inline-flex}
+ #nav button{font-size:13px}
+}
+@media(max-width:359px){#nav{gap:1px;padding-inline:2px}#nav button{font-size:12px}}
+.studyTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px;background:#ead5af;border-radius:10px;margin-bottom:16px}
+.studyTabs button{min-height:44px;border-radius:7px;font:700 1rem var(--mono);letter-spacing:-.04em}
+.studyTabs [aria-pressed=true]{background:var(--paper);color:#823815;box-shadow:0 2px #bd9867}
+.studyGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.studyGrid .col{align-content:start}
+.studyGrid .studyTask{min-height:56px}
+.studyTask b{flex:none}
+.studyTask.todayRow{color:var(--rust);background:#ffedca;padding-inline:8px}
+.techTabs{gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.techTabs button{padding:6px 2px;min-height:50px;line-height:1.2}
+#techniques p{line-height:1.5}
+@media(max-width:900px){.studyGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:375px){.techTabs{grid-template-columns:1fr 1fr}.studyTabs button{font-size:.88rem}}

@@ -84,60 +84,165 @@ function pplPanel(){
  '<details><summary>How to start and progress</summary><p>Try Push on Monday, Pull on Wednesday and Legs on Friday. If duty gets in the way, pick up with the next session. This introductory split trains each group directly once a week. For twice-weekly coverage on three days, use full-body sessions instead.</p><p>Start with Return for two weeks. Choose a weight that leaves 2–3 good reps in reserve. For one-sided lifts, do both sides before resting. Switch to Standard when recovered. Once every set reaches the top of its range with good form twice in a row, increase weight by the smallest step and restart at the low end.</p><p>Allow 10 minutes to warm up, '+(minutes-15)+' minutes for lifting including rests and setup, and 5 minutes to finish. Skip the last accessory if time runs short. Stop if you feel sharp pain. Record actual minutes and weights in Edit.</p><a href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noopener">ACSM guidance</a> · <a href="https://journal.iusca.org/index.php/Journal/article/view/81" target="_blank" rel="noopener">Rest intervals</a></details>'
 }
 const reviewSubjects=['OB-GYN','Surgery','Internal Medicine','Pediatrics','Anatomy & Histology','Physiology','Biochemistry','Microbiology & Parasitology','Pathology','Pharmacology','Legal Medicine & Ethics','Preventive Medicine','Mixed subjects'];
-const reviewModes=['Active recall','Anki','Practice questions','Reading','School review','Catch-up'];
+const reviewModes=['Active recall','Anki','Practice questions','Reading','School review','Catch-up','Lecture video'];
 let reviewAnchor='';
 function studyWeek(n){reviewAnchor=n?shift(reviewAnchor||today(),7*n):'';render()}
 function studyTime(m){return m>=60?Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':''):m+'m'}
-// Compre uses Manila calendar dates. The exam day itself is reserved for the exam.
-const defaultStudy={from:'2026-12-26',exam:'2027-02-28',hours:270,saturday:2};
+// Availability is measured in minutes. Exam day is excluded.
 const studyDays=(a,b)=>Math.round((date(b)-date(a))/86400000);
+const rotationStart='2026-12-26',march='2027-03-01';
+const didactics={
+ '12-28':'Placenta previa & abruption','01-04':'Lower genital tract infections',
+ '01-06':'OR day','01-07':'Hypertensive disorders','01-08':'Ovarian & uterine malignancies',
+ '01-11':'GDM & cardiac disease','01-12':'PROM & preterm labor','01-13':'OR day',
+ '01-14':'Midterm','01-15':'HPV & CIN','01-18':'Infections in pregnancy',
+ '01-20':'OR day','01-21':'Abnormal uterine bleeding','01-22':'Benign uterine neoplasms',
+ '01-25':'Benign ovarian neoplasms','01-26':'Upper GTI, PID & TB','01-27':'OR day',
+ '01-28':'VAWC','01-29':'OSCE','01-31':'Shifting exam'
+};
+const dutyTypes={
+ D:['Duty',60,'Short review outside duty'],A:['AM duty',45,'Evening recall after duty'],
+ P:['PM duty',120,'Study before the night shift'],F:['Post-duty',120,'Rest first, then review'],
+ N:['Post-night',45,'Sleep first, then light Anki'],O:['OC / OPD',180,'Read after 4 pm'],
+ R:['Rest',0,'No target today'],H:['Half day',240,'Split into two blocks'],W:['Free day',360,'Split across the day']
+};
+const planDefaults={from:rotationStart,exam:march,saturday:2,weekday:120,friday:240,weekend:360,changes:{}};
+let previewRoster='',studyPane=0;
+function planForStudy(){
+ const saved=db.studyPlan||{};
+ const p={...planDefaults,...saved};
+ if(!saved.schedule && saved.exam==='2027-02-28')p.exam=march;
+ if(previewRoster)p.roster=previewRoster;
+ // Replace the previous estimated goal only for the original default plan.
+ if(!p.hours||(!saved.schedule&&saved.hours===270&&saved.from===rotationStart&&saved.exam==='2027-02-28'))p.hours=Math.max(1,Math.floor(studyCapacity(p)/60));
+ return p;
+}
+function studyDay(p,d){
+ const i=studyDays(rotationStart,d),dow=day(d),ob=i>=0&&i<37;
+ const event=ob?didactics[d.slice(5)]||'':'';
+ let kind='',label,hint,min;
+ if(ob){
+  kind=p.roster?.[i]||['F','O','D'][i%3];
+  [label,min,hint]=dutyTypes[kind];
+  if(dow===6)min=Math.min(min,p.saturday*60);
+  if(event==='OR day')min=Math.min(min,60);
+  if(['Midterm','OSCE','Shifting exam'].includes(event))min=Math.min(min,30);
+ }else if(d>='2027-02-01'&&d<march){
+  const weekend=dow===0||dow===6;
+  min=weekend?p.weekend:dow===5?p.friday:p.weekday;
+  label=weekend?'Weekend':dow===5?'Half day':'Weekday';
+  hint=!min?'No study target':min<=30?'Light Anki review':weekend?'Split study across the day':dow===5?'Use your free half day':'Evening study';
+ }else{
+  min=dow===6?p.saturday*60:180;label='Study day';hint='Choose a study block';
+ }
+ const change=p.changes?.[d];
+ if(change){
+  if(change.kind)[label,,hint]=dutyTypes[change.kind];
+  min=change.min;
+ }
+ return {label,min:d<p.from||d>=p.exam?0:min,event,hint,ob,kind,change};
+}
+function studyCapacity(p,from=p.from){
+ let n=0;
+ for(let d=from<p.from?p.from:from;d<p.exam;d=shift(d,1))n+=studyDay(p,d).min;
+ return n;
+}
 function studySettings(){
- const p=db.studyPlan||defaultStudy;
- modal('Exam plan',input('First study day','studyFrom',p.from,'type="date" min="1900-01-01" max="2199-12-31" required')+
+ const p=planForStudy();
+ const minutes=(label,k)=>input(label,k,p[k],'type="number" min="0" max="720" required');
+ modal('Exam plan',(demo?note('Sample mode. Use the browser with your saved data to keep this plan.'):'')+(previewRoster?note('Projected OB-GYN shifts loaded. Check them in Week.'):'')+
+ input('First study day','studyFrom',p.from,'type="date" min="1900-01-01" max="2199-12-31" required')+
  input('Exam date','examDay',p.exam,'type="date" min="1900-01-01" max="2199-12-31" required')+
- '<div class="row">'+input('Total goal (hours)','studyHours',p.hours,'type="number" min="1" max="9999" required')+
- input('Saturday hours','studySat',p.saturday,'type="number" min="0" max="12" required')+'</div>'+
- note('The plan gives more time to later months. It uses 3 hours in December, 4 in January and 6 from February as weights. Set Saturdays to 0 to reserve them for school. Completed sessions within these dates count toward your goal.'),
+ '<div class="row">'+input('Goal in hours','studyHours',p.hours,'type="number" min="1" max="9999" required')+
+ input('OB Sat cap (h)','studySat',p.saturday,'type="number" min="0" max="12" required')+'</div>'+
+ '<h3>February 2027 · minutes per day</h3><div class="row">'+minutes('Mon–Thu','weekday')+minutes('Friday','friday')+minutes('Sat & Sun','weekend')+'</div>'+
+ note('Set 0 for a day off. Change individual shifts in Week. Exam day stays free.'),
  'Save plan',()=>{
-  const p={from:val('studyFrom'),exam:val('examDay'),hours:+val('studyHours'),saturday:+val('studySat')};
-  if(!(p.from<p.exam&&studyDays(p.from,p.exam)<=730&&p.hours<=24*studyDays(p.from,p.exam)))return error('Choose a study period up to two years long with enough hours for your goal.');
-  const d=clone();d.studyPlan=p;reviewAnchor='';commit(d,'Exam plan saved');
+  const next={...p,schedule:1,from:val('studyFrom'),exam:val('examDay'),hours:+val('studyHours'),saturday:+val('studySat')};
+  for(const k of ['weekday','friday','weekend'])if(val(k)!=='')next[k]=+val(k);
+  if(!(next.from<next.exam&&studyDays(next.from,next.exam)<=730&&next.hours<=24*studyDays(next.from,next.exam)))return error('Choose a study period up to two years long with enough hours for your goal.');
+  const d=clone();d.studyPlan=next;reviewAnchor='';if(commit(d,'Exam plan saved'))previewRoster='';
  });
+}
+// Fill one round at a time so longer free days can cover different subjects.
+function studyMix(d){
+ const s=studyDay(planForStudy(),d);
+ const total=Math.min(120,s.min-sum(db.reviews||[],x=>x.date===d?x.min:0));
+ if(total<=0||d<today())return [];
+ if(total<30)return [['Anki',total]];
+ const reading=Math.round(total/2),anki=total<45?total-reading:Math.round(total/6);
+ return [['Reading',reading],['Anki',anki],['Lecture video',total-reading-anki]].filter(([,min])=>min>0);
+}
+function mixButton(d){
+ const mix=studyMix(d);
+ return mix.length?btn('Plan '+studyTime(sum(mix,x=>x[1]))+(mix.length===1?' of Anki':' study round'),"planMix('"+d+"')",'pale'):'';
+}
+function planMix(d){
+ const mix=studyMix(d),s=studyDay(planForStudy(),d);
+ if(!mix.length)return;
+ const topic=s.event&&!['OR day','Midterm','Shifting exam','OSCE'].includes(s.event)?s.event:'';
+ modal('Study round · '+pretty(d),select('Subject','mixSubject',reviewSubjects)+
+ input('Topic','mixTopic',topic,'required maxlength="120" placeholder="e.g. Hypertensive disorders"')+
+ mix.map(([mode,min])=>'<div class="spread"><b>'+mode+'</b>'+studyTime(min)+'</div>').join('')+
+ note('One round uses up to two hours. Take breaks between blocks. You can edit each session in Week.'),
+ 'Add to plan',()=>{
+  if(!val('mixTopic'))return error('Enter a topic.');
+  const next=clone();next.reviews??=[];
+  for(const [mode,min] of mix)next.reviews.push({subject:val('mixSubject'),topic:val('mixTopic'),mode,date:d,min,done:false,correct:0,total:0,notes:''});
+  studyPane=1;reviewAnchor=d;commit(next,'Study round added');
+ });
+}
+function editStudyDay(dayKey){
+ const p=planForStudy(),s=studyDay(p,dayKey),base=studyDay({...p,changes:{}},dayKey);
+ const labels=Object.values(dutyTypes).map(t=>t[0]);
+ modal(pretty(dayKey,{weekday:'long',month:'short',day:'numeric'}),
+ (s.event?note(esc(s.event)):'')+
+ select('Schedule','shiftKind',['Default',...labels],s.change?.kind?dutyTypes[s.change.kind][0]:'Default','onchange="shiftMinutes(this.value,'+base.min+')"')+
+ input('Available minutes · 0 for rest','dayMinutes',s.min,'type="number" min="0" max="720" required')+
+ note('Default · '+base.label+' · '+studyTime(base.min)),
+ 'Save day',()=>{
+ const kind=Object.keys(dutyTypes)[labels.indexOf(val('shiftKind'))]||'';
+ const d=clone();d.studyPlan={...p,schedule:1,changes:{...p.changes,[dayKey]:{min:+val('dayMinutes'),kind}}};
+ commit(d,'Study time updated');
+ },mixButton(dayKey)+(s.change?btn('Restore default',"restoreDay('"+dayKey+"')",'outline'):''));
+}
+function restoreDay(d){const next=clone();delete next.studyPlan.changes[d];commit(next,'Default restored')}
+function shiftMinutes(label,fallback){
+ const v=Object.values(dutyTypes).find(t=>t[0]===label);
+ $('dayMinutes').value=v?v[1]:fallback;
 }
 function studyProgress(rows,p,now){
  const daysLeft=studyDays(now,p.exam),goal=p.hours*60;
  const done=rows.filter(x=>x.done&&x.date>=p.from&&x.date<p.exam&&x.date<=now);
  const logged=sum(done,x=>x.min),todayMin=sum(done,x=>x.date===now?x.min:0),left=Math.max(0,goal-logged);
- let weight=0,past=0,current=0;
- for(let i=0,n=Math.min(730,studyDays(p.from,p.exam));i<n;i++){
-  const d=shift(p.from,i),w=day(d)===6?p.saturday:d<'2027-01-01'?3:d<'2027-02-01'?4:6;
-  weight+=w;
-  if(d<now)past+=w;
-  if(d===now)current=w;
- }
- const expected=weight?Math.round(goal*past/weight):0;
- const target=weight>past?Math.ceil(Math.max(0,goal-logged+todayMin)*current/(weight-past)):0;
+ const weight=studyCapacity(p),available=studyCapacity(p,now),current=studyDay(p,now).min;
+ const expected=weight?Math.round(goal*(weight-available)/weight):0;
+ const target=available?Math.min(current,Math.ceil(Math.max(0,goal-logged+todayMin)*current/available)):0;
  return {daysLeft,goal,done,logged,left,todayMin,target,need:Math.max(0,target-todayMin),
-  gap:expected-(logged-todayMin),available:weight-past,coverage:new Set(done.map(x=>x.subject).filter(s=>s!=='Mixed subjects')).size};
+  gap:expected-(logged-todayMin),shortfall:Math.max(0,left-available+Math.min(current,todayMin)),available,coverage:new Set(done.map(x=>x.subject).filter(s=>s!=='Mixed subjects')).size};
 }
 const studyTools=[
  ['Recall',25,0,'Close your notes. Write what you remember for 10 minutes, check gaps for 10, then explain the hardest point aloud for 5.'],
  ['Questions',45,2,'Answer a mixed set for 25 minutes. Spend 15 reviewing missed or guessed answers, then write one rule per mistake for 5.'],
  ['Anki',15,1,'Do due cards first. Say each answer before revealing it. Use the last 3 minutes to retry misses.'],
- ['Catch-up',10,5,'Pick one weak point. Recall it for 5 minutes, check your answer for 3, then retry from memory for 2.']
+ ['Catch-up',10,5,'Pick one weak point. Recall it for 5 minutes, check your answer for 3, then retry from memory for 2.'],
+ ['Reading',30,3,'Read one section for 20 minutes. Close it, explain the key points for 5, then turn gaps into Anki prompts.'],
+ ['Lecture video',30,6,'Watch 20 minutes. Pause and explain the main idea from memory, then check your notes and make cards for missed points.']
 ];
-let studyTool=0;
+let studyTool=4;
 function pickTechnique(i){
  studyTool=i;$('techniques').innerHTML=techniqueView();
 }
 function techniqueView(){
  const [title,min,,tip]=studyTools[studyTool];
- return '<div class="techTabs">'+studyTools.map(([label],i)=>`<button type="button" aria-pressed="${i===studyTool}" onclick="pickTechnique(${i})">${label}</button>`).join('')+'</div>'+
+ return '<div class="techTabs">'+[4,2,5,0,1,3].map(i=>`<button type="button" aria-pressed="${i===studyTool}" onclick="pickTechnique(${i})">${studyTools[i][0]}</button>`).join('')+'</div>'+
  '<p>'+tip+'</p><div class="spread">'+btn('Plan · '+min+' min','studyBlock(false)','outline')+btn('Log '+title.toLowerCase(),'studyBlock(true)','primary')+'</div>';
 }
 function studyBlock(done){
  const [,min,mode]=studyTools[studyTool];
- studyEdit(-1,false,false,mode,{date:today(),min,done});
+ const s=studyDay(planForStudy(),today());
+ const preset=s.event&&!['OR day','Midterm','Shifting exam','OSCE'].includes(s.event)?{subject:'OB-GYN',topic:s.event}:{};
+ studyEdit(-1,false,false,mode,{...preset,date:today(),min,done});
 }
 function topicQueue(rows,now){
  const topics=new Map(),scheduled=new Set();
@@ -156,60 +261,83 @@ function logRecall(i){
  studyEdit(-1,false,false,0,{subject:x.subject,topic:x.topic,date:today(),min:15,done:true});
 }
 function spreadMissed(){
- const now=today(),p=db.studyPlan||defaultStudy,items=db.reviews||[];
+ const now=today(),p=planForStudy(),items=db.reviews||[];
  const missed=items.map((x,i)=>({...x,i})).filter(x=>!x.done&&x.date<now).sort((a,b)=>a.date.localeCompare(b.date));
  const slots=[];
  for(let date=now<p.from?p.from:now;date<p.exam&&slots.length<7;date=shift(date,1)){
-  if(!p.saturday&&day(date)===6)continue;
-  slots.push({date,min:sum(items,x=>x.date===date?x.min:0),add:[]});
+  const cap=studyDay(p,date).min;
+  if(cap)slots.push({date,cap,min:sum(items,x=>x.date===date?x.min:0),add:[]});
  }
- if(!slots.length)return studySettings();
+ let moved=0;
  for(const x of missed){
-  const slot=slots.reduce((a,b)=>a.min<=b.min?a:b);
-  slot.add.push(x);slot.min+=x.min;
+  const slot=slots.filter(s=>s.cap-s.min>=x.min).sort((a,b)=>(b.cap-b.min)-(a.cap-a.min))[0];
+  if(slot){slot.add.push(x);slot.min+=x.min;moved++}
  }
- modal('Catch-up plan',note('Move missed sessions to the lightest days in your next study week. Totals include your existing sessions.')+
- slots.filter(s=>s.add.length).map(s=>'<div class="studycard"><b>'+pretty(s.date)+' · '+studyTime(s.min)+' total</b><p>'+s.add.map(x=>esc(x.topic)+' ('+studyTime(x.min)+')').join(' · ')+'</p></div>').join(''),
- 'Move '+missed.length+' session'+(missed.length===1?'':'s'),()=>{
+ if(!moved)return modal('Catch-up plan',note('No missed session fits the next seven study days. Adjust time in Week or split a longer session.'));
+ modal('Catch-up plan',note('Use open time in the next seven study days.'+(moved<missed.length?' '+(missed.length-moved)+' sessions won’t fit and will stay put.':''))+
+ slots.filter(s=>s.add.length).map(s=>'<div class="studycard"><b>'+pretty(s.date)+' · '+studyTime(s.min)+' / '+studyTime(s.cap)+'</b><p>'+s.add.map(x=>esc(x.topic)+' ('+studyTime(x.min)+')').join(' · ')+'</p></div>').join(''),
+ 'Move '+moved+' session'+(moved===1?'':'s'),()=>{
   const d=clone();
   for(const slot of slots)for(const x of slot.add)d.reviews[x.i].date=slot.date;
   reviewAnchor='';commit(d,'Catch-up scheduled');
  },btn('Cancel','dlg.close()','outline'));
 }
+function studySwitch(i){studyPane=i;render()}
+function studyTabs(){
+ return '<div class="studyTabs">'+['Today','Week','Progress'].map((s,i)=>`<button aria-pressed="${studyPane===i}" onclick="studySwitch(${i})">${s}</button>`).join('')+'</div>';
+}
 function studyDashboard(rows){
- const now=today(),p=db.studyPlan||defaultStudy,z=studyProgress(rows,p,now);
+ const now=today(),p=planForStudy(),z=studyProgress(rows,p,now),s=studyDay(p,now);
  const {daysLeft,goal,logged,left,todayMin,target,need,gap,coverage}=z;
  const missed=rows.filter(x=>!x.done&&x.date<now),queue=topicQueue(rows,now);
  const due=queue.filter(x=>x.due<=now),percent=Math.min(100,Math.floor(logged*100/goal));
  const planned=rows.filter(x=>!x.done&&x.date===now);
- const status=!left?'Goal reached':daysLeft<=0?'Plan ended':now<p.from?'Starts '+pretty(p.from):!z.available?'Adjust study days':target>1440?'Revise goal':!target?'Rest day':!need?'Today’s goal met':studyTime(need)+' left today';
- const pace=!left?'Keep revisiting your weak points.':daysLeft<=0?'Update your exam date to plan ahead.':!z.available?'No study days left in this plan.':target>720?'Heavy workload. Adjust the goal or dates.':gap>0?studyTime(gap)+' behind at daybreak. Your targets include catch-up time.':gap<0?studyTime(-gap)+' ahead at daybreak.':'Missed time spreads across the remaining study days.';
- const todayList=planned.map(x=>btn('<span>'+esc(x.topic)+'</span><b>'+studyTime(x.min)+' ›</b>','studyEdit('+x.i+',false,true)','studyTask')).join('');
+ const status=!left?'Goal reached':daysLeft<=0?'Plan ended':now<p.from?'Starts '+pretty(p.from):!z.available?'Adjust study days':!target?'Rest day':!need?'Today’s goal met':studyTime(need)+' left today';
+ const pace=!left?'Keep revisiting your weak points.':daysLeft<=0?'Update the exam date to plan ahead.':z.shortfall?studyTime(z.shortfall)+' beyond your available time. Adjust your goal or add hours.':gap>0?studyTime(gap)+' behind at daybreak. Catch-up time is included.':gap<0?studyTime(-gap)+' ahead at daybreak.':'On pace';
+ const todayList=planned.map(x=>btn('<span>'+esc(x.topic)+'<small>'+esc(x.mode)+'</small></span><b>'+studyTime(x.min)+' ›</b>','studyEdit('+x.i+',false,true)','studyTask')).join('');
  const dueList=due.map(x=>btn('<span>'+esc(x.topic)+'<small>'+esc(x.subject)+' · '+(x.weak?'Retry misses':'Due '+pretty(x.due))+'</small></span><b>Log recall ›</b>','logRecall('+x.i+')','studyTask')).join('');
  const subjects=reviewSubjects.map(s=>{
   const sessions=z.done.filter(x=>x.subject===s),n=sum(sessions,x=>x.total);
   return '<div class="studySubject"><span>'+esc(s)+'</span><b>'+(sessions.length?studyTime(sum(sessions,x=>x.min)):'—')+'</b><small>'+(n?Math.round(100*sum(sessions,x=>x.correct)/n)+'%':'—')+'</small></div>';
  }).join('');
- return `<div class="studyGrid"><div class="col">
- <section class="panel col examHero">
+ const hero=`<section class="panel col examHero">
  <div class="spread"><div class="examDate">${sprite('calendar')}<b>${daysLeft>0?daysLeft+' day'+(daysLeft===1?'':'s')+' left':daysLeft===0?'Exam day':'Exam passed'}</b></div>${btn(db.studyPlan?'Edit plan':'Set plan','studySettings()','outline')}</div>
- <p>${db.studyPlan?'Exam':'Estimated exam'} · ${pretty(p.exam,{month:'short',day:'numeric',year:'numeric'})}</p>
+ <p>Exam · ${pretty(p.exam,{month:'short',day:'numeric',year:'numeric'})}</p>
  <div class="spread"><strong>${studyTime(logged)} / ${p.hours}h</strong><b>${percent}%</b></div>
- <progress aria-label="Hours toward exam goal" value="${Math.min(goal,logged)}" max="${goal}"></progress>
- <p>${studyTime(left)} remaining · ${coverage}/12 subjects studied</p></section>
+ <progress aria-label="Hours toward exam goal" value="${Math.min(goal,logged)}" max="${goal}"></progress></section>`;
+ const materials=reviewModes.map(m=>{
+  const minutes=sum(z.done,x=>x.mode===m?x.min:0);
+  if(!minutes&&!['Anki','Reading','Lecture video'].includes(m))return '';
+  return `<div><div class="spread"><b>${m}</b>${studyTime(minutes)}</div><progress aria-label="${m}" value="${minutes}" max="${logged||1}"></progress></div>`;
+ }).join('');
+ if(studyPane===2)return studyTabs()+`<div class="studyGrid"><div class="col">${hero}<section class="panel col"><h2>Study materials</h2>${materials}<p>${studyTime(left)} goal remaining · ${studyTime(Math.max(0,z.available-Math.min(s.min,todayMin)))} available</p><p>${pace}</p></section></div>
+ <section class="panel col"><h2>Subjects · ${coverage}/12</h2><p>Completed time and question accuracy since ${pretty(p.from)}. Mixed sets don’t increase coverage.</p>${subjects}</section></div>`;
+ return studyTabs()+`<div class="studyGrid"><div class="col">${hero}
  <section class="panel col studyToday"><div class="spread"><h2>${status}</h2>${btn('+ Log','studyBlock(true)')}</div>
  <progress aria-label="Today’s study time" value="${Math.min(target,todayMin)}" max="${target||1}"></progress>
  <p>${studyTime(todayMin)} logged${target?' of '+studyTime(target):''} · ${pace}</p>
+ ${now>=p.from&&now<p.exam?btn('<span>'+s.label+(s.change?'':s.ob?' · projected':'')+'<small>'+(s.min?s.hint:'No target today')+'</small></span><b>'+studyTime(s.min)+' ›</b>',"editStudyDay('"+now+"')",'studyTask'):''}
+ ${s.event?'<p><b>OB-GYN · '+esc(s.event)+'</b></p>':''}
  ${missed.length&&daysLeft>0?btn('Spread '+missed.length+' missed · '+studyTime(sum(missed,x=>x.min)),'spreadMissed()','pale'):''}
- ${todayList?'<div><h3>Today’s sessions</h3>'+todayList+'</div>':''}
- <h3>Choose a study block</h3><div id="techniques" class="col">${techniqueView()}</div></section>
- </div><div class="col">
+ ${mixButton(now)}${todayList?'<div><h3>Today’s sessions</h3>'+todayList+'</div>':''}</section>
+ </div><div class="col"><section class="panel col"><h2>Study block</h2><div id="techniques" class="col">${techniqueView()}</div></section>
  <section class="panel col"><div class="spread"><h2>Spaced review</h2><b>${due.length} due</b></div>
- <p>Recall each topic without notes, then check your answer. Revisit after 1, 3, 7 and 14 days. Scores below 70% restart at one day.</p>
- ${dueList||'<div class="note">'+(queue.length?'Next · '+pretty(queue[0].due)+' · '+esc(queue[0].topic):'Complete a session to start a review schedule.')+'</div>'}</section>
- <details class="panel"><summary>Subject progress · ${coverage}/12</summary><p>Completed time and question accuracy since ${pretty(p.from)}. Mixed sets don’t increase subject coverage.</p>${subjects}</details>`;
+ <p>Recall without notes after 1, 3, 7 and 14 days. Scores below 70% restart at one day.</p>
+ ${dueList||'<div class="note">'+(queue.length?'Next · '+pretty(queue[0].due)+' · '+esc(queue[0].topic):'Complete a session to start a review schedule.')+'</div>'}</section></div></div>`;
 }
-
+function dutyWeek(first,rows){
+ const p=planForStudy();
+ const list=Array.from({length:7},(_,i)=>{
+  const d=shift(first,i),s=studyDay(p,d),booked=sum(rows,x=>x.date===d?x.min:0);
+  if(d<p.from||d>p.exam)return '';
+  const label=d===p.exam?'Exam day':d<p.from||d>p.exam?'Outside plan':s.label;
+  const title=pretty(d,{weekday:'short',day:'numeric',month:'short'});
+  const inner=`<span>${title}<small>${label}${s.event?' · '+esc(s.event):''}</small></span><b>${booked?studyTime(booked)+' / ':''}${studyTime(s.min)}${d>=p.from&&d<p.exam?' ›':''}</b>`;
+  return d>=p.from&&d<p.exam?btn(inner,"editStudyDay('"+d+"')",'studyTask'+(d===today()?' todayRow':'')):'<div class="studyTask">'+inner+'</div>';
+ }).join('');
+ return '<section class="panel"><div class="spread"><h2>Availability</h2>'+btn('Edit plan','studySettings()')+'</div><p>Booked / available time. Tap a day to edit or plan a round.</p>'+(list||note('Outside your exam plan.'))+
+ (first<'2027-02-01'&&shift(first,6)>=rotationStart?'<p>OB-GYN shifts are projected. OR days and exams have lighter targets.</p>':'')+'</section>';
+}
 function studyView(){
  const first=start(reviewAnchor||today()),end=shift(first,7);
  const all=(db.reviews||[]).map((x,i)=>({...x,i})).sort((a,b)=>a.date.localeCompare(b.date));
@@ -219,8 +347,9 @@ function studyView(){
  (x.done&&x.total?'<b>'+x.correct+'/'+x.total+' correct · '+Math.round(100*x.correct/x.total)+'%</b>':'')+
  (x.notes?'<p>'+esc(x.notes)+'</p>':'')+'</div><div class="spread">'+(x.done?btn('Review again','studyEdit('+x.i+',true)'):x.date<today()?btn('Move to today','studyAction('+x.i+',1)'):'<span>Planned</span>')+
  (x.date<=today()?btn(x.done?'✓ Reopen':'Log session','studyEdit('+x.i+',false,true)',x.done?'outline':'primary'):'')+'</div></article>';
- return studyDashboard(all)+'<section class="panel col"><div class="spread">'+btn('‹ Prev','studyWeek(-1)')+'<b>'+range(first)+'</b>'+btn('Next ›','studyWeek(1)')+'</div><div class="spread"><h2>'+studyTime(sum(done,x=>x.min))+' studied</h2>'+btn('This week','studyWeek(0)')+'</div><progress aria-label="Sessions completed" max="'+(week.length||1)+'" value="'+done.length+'"></progress><p>'+done.length+' of '+week.length+' sessions done · '+studyTime(sum(week.filter(x=>!x.done),x=>x.min))+' left'+(total?'<br>'+correct+' of '+total+' correct · '+Math.round(100*correct/total)+'% accuracy':'')+'</p></section>'+
- '<div class="spread"><h2>Review plan</h2>'+btn('+ Session','studyEdit()','primary')+'</div>'+
+ if(studyPane!==1)return studyDashboard(all);
+ return studyTabs()+'<div class="studyGrid"><div class="col"><section class="panel col"><div class="spread">'+btn('‹ Prev','studyWeek(-1)')+'<b>'+range(first)+'</b>'+btn('Next ›','studyWeek(1)')+'</div><div class="spread"><h2>'+studyTime(sum(done,x=>x.min))+' studied</h2>'+btn('This week','studyWeek(0)')+btn('February',"reviewAnchor='2027-02-01';render()")+'</div><progress aria-label="Sessions completed" max="'+(week.length||1)+'" value="'+done.length+'"></progress><p>'+done.length+' of '+week.length+' sessions done · '+studyTime(sum(week.filter(x=>!x.done),x=>x.min))+' left'+(total?'<br>'+correct+' of '+total+' correct · '+Math.round(100*correct/total)+'% accuracy':'')+'</p></section>'+
+ dutyWeek(first,all)+'</div><div class="col"><div class="spread"><h2>Review plan</h2>'+btn('+ Session','studyEdit()','primary')+'</div>'+
  (late.length?'<details class="panel"><summary>Catch up · '+late.length+' earlier sessions</summary><div class="col">'+late.map(card).join('')+'</div></details>':'')+
  (week.length?week.map(card).join(''):'<section class="panel col"><div class="cardInfo">'+sprite('pencil')+'<h3>Plan your first review this week</h3></div><div class="row">'+btn('Anki · 25 min','studyEdit(-1,false,false,1)','outline')+btn('Questions · 45 min','studyEdit(-1,false,false,2)','outline')+'</div></section>')+'</div></div>'
 }
@@ -244,7 +373,7 @@ function studyEdit(i=-1,again=false,toggle=false,mode=0,preset={}){
  if(entry.date>today()&&entry.done)return error('Choose a past date or today to log a completed session.');
  if(!!val('rc')!==!!val('rq')||entry.correct>entry.total)return error('Enter both score fields with correct answers no higher than questions, or leave both blank.');
  d.reviews??=[];if(!old||again)d.reviews.push(entry);else d.reviews[i]=entry;
- reviewAnchor=entry.date;commit(d,'Review saved')
+ reviewAnchor=entry.date;if(!entry.done)studyPane=1;commit(d,'Review saved')
  },old&&!again?btn('Delete session','studyAction('+i+',0)'):'')
 }
 function moveTo(d){moveDate=d;render()}
@@ -584,22 +713,14 @@ function toggleAmounts(){
  hide=!hide;render();
  if($('quick'))$('quick').value=draft;
 }
+function moneyMenu(){
+ modal('Money',[1,2,3].map(i=>btn(sprite(['','book','cash','calendar'][i])+pages[i],'dlg.close();go('+i+')','outline')).join(''));
+}
 function render(){moveDate??=today();
  shownDate=today();
- const navitem=i=>`<button aria-current="${i===page?'page':'false'}" onclick="go(${i})">${sprite(['home','book','cash','calendar','lift','pencil'][i])}<span>${i?pages[i]:'Home'}</span></button>`;
- const bar=$('nav');
- if(!bar.querySelector('.navside')){
-  bar.innerHTML='<div class="navside">'+navitem(0)+navitem(1)+navitem(2)+'</div>'+btn(icon('plus')+'<span>Add</span>','entry()','add')+'<div class="navside">'+navitem(3)+navitem(4)+navitem(5)+'</div>';
- }
- bar.querySelectorAll('.navside button').forEach((button,i)=>{
-  button.setAttribute('aria-current',i===page?'page':'false');
-  if(i!==page)return;
-  const side=button.parentElement;
-  if(side.clientWidth && side.scrollWidth>side.clientWidth){
-   const left=button.offsetLeft-side.scrollLeft;
-   if(left<0||left+button.offsetWidth>side.clientWidth)side.scrollLeft=button.offsetLeft-(side.clientWidth-button.offsetWidth)/2;
-  }
- });
+ const navitem=(i,extra='')=>`<button class="${extra}" aria-current="${i===page?'page':'false'}" onclick="go(${i})">${sprite(['home','book','cash','calendar','lift','pencil'][i])}<span>${i?pages[i]:'Home'}</span></button>`;
+ const moneyTab=`<button class="moneyTab" aria-haspopup="dialog" aria-current="${page>=1&&page<=3?'page':'false'}" onclick="moneyMenu()">${sprite('pouch')}<span>Money</span></button>`;
+ $('nav').innerHTML=navitem(0)+moneyTab+navitem(1,'wideTab')+navitem(2,'wideTab')+btn(icon('plus')+'<span>Add</span>','entry()','add')+navitem(3,'wideTab')+navitem(4)+navitem(5);
  $('privacy').innerHTML=icon(hide?'hide':'eye');
  $('privacy').setAttribute?.('aria-label',hide?'Show amounts':'Hide amounts');
  $('stamp').innerHTML=`<button onclick="calendar()" aria-label="Open calendar">${pretty(today(),{weekday:'short',month:'short',day:'numeric'})}</button>`;
@@ -845,6 +966,12 @@ function valid(d){
  const n=x=>Number.isSafeInteger(x)&&x>=0&&x<=99999999900,txt=x=>typeof x==='string'&&x.length<=150,dt=x=>txt(x)&&/^\d{4}-\d\d-\d\d$/.test(x)&&shift(x,0)===x;
  const cycle=x=>Number.isSafeInteger(x)&&x>0;
  const p=d.studyPlan;
+ if(p!==undefined){
+  const capacity=m=>n(m)&&m<=720;
+  if(!p||['weekday','friday','weekend'].some(k=>p[k]!==undefined&&!capacity(p[k])))return false;
+  if(p.roster!==undefined&&(typeof p.roster!=='string'||!/^[APFNO]{37}$/.test(p.roster)))return false;
+  if(p.changes!==undefined&&(!p.changes||typeof p.changes!=='object'||Array.isArray(p.changes)||Object.entries(p.changes).some(([k,v])=>!dt(k)||!v||!capacity(v.min)||!(v.kind===''||Object.hasOwn(dutyTypes,v.kind)))))return false;
+ }
  if(p!==undefined&&!(p&&dt(p.from)&&dt(p.exam)&&p.from<p.exam&&studyDays(p.from,p.exam)<=730&&cycle(p.hours)&&p.hours<=9999&&p.hours<=24*studyDays(p.from,p.exam)&&n(p.saturday)&&p.saturday<=12))return false;
  return (d.reviews===undefined||(Array.isArray(d.reviews)&&d.reviews.every(x=>dt(x.date)&&txt(x.topic)&&txt(x.notes)&&reviewSubjects.includes(x.subject)&&reviewModes.includes(x.mode)&&cycle(x.min)&&typeof x.done==="boolean"&&n(x.correct)&&n(x.total)&&x.correct<=x.total)))&&(d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
@@ -898,6 +1025,12 @@ function goalRequest(hash){
  return {name,by};
 }
 function openGoalShortcut(){
+ const loadShifts=/^#compre=([APFNO]{37})$/.exec(window.location.hash);
+ if(loadShifts){
+  previewRoster=loadShifts[1];
+  window.history.replaceState(null,'',window.location.pathname+window.location.search+'#compre');
+  go(5);studySettings();return;
+ }
  if(window.location.hash==="#compre"){go(5);return}
  const request=goalRequest(window.location.hash);
  if(!request)return;
