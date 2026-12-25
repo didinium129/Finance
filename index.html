@@ -26,6 +26,14 @@ nav{grid-template-columns:repeat(6,minmax(0,1fr))}
 .mvpick .sprite{width:27px;flex:none}
 #mvsteps{font:inherit;width:100%;padding:9px;color:inherit;border:2px solid var(--edge);border-radius:6px;background:#fffaf0}
 #app h3{overflow-wrap:anywhere}
+#ppl{gap:12px}
+.pplchoices{display:flex;gap:4px;background:#f5e6cc;padding:4px;border-radius:9px}
+.pplchoices button{flex:1;min-height:44px;padding:4px;font-size:14px;border-radius:6px}
+.pplchoices [aria-pressed=true]{background:#557143;color:white;box-shadow:0 2px #33472a}
+.pplline{border-top:1px dashed #ceb795;padding-top:9px;font-size:14px;color:var(--mute)}
+.pplline b{color:var(--ink);font-size:16px}
+#ppl summary{cursor:pointer;color:var(--rust);font-weight:bold;padding:8px 0}
+#ppl details p{margin-bottom:12px}
 </style></head>
 <body>
 <header><div class="wrap topline">
@@ -42,6 +50,6 @@ nav{grid-template-columns:repeat(6,minmax(0,1fr))}
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 <script src="pixels.js?v=13"></script>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 <script src="sync.js?v=10"></script>
 </body></html>
