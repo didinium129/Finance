@@ -199,6 +199,59 @@ async function weeklyResetChecks(){
  console.log('Weekly restart, history, privacy, Undo, repeat resets, same-day edits, reload, rollover and sync passed.');
 }
 
+async function allowanceChecks(){
+ remote=null;
+ const phone=device(),mac=device();
+ phone.js("demo=false;commit({...blank(),week:300000,open:[0,800000,0,0,0],limits:{Food:80000}},'start')");
+ await phone.login(true);await phone.click("choose('push')");
+ await mac.login(false);await mac.click("choose('pull')");
+ for(const d of [phone,mac])d.js('dlg.close()');
+ const {js,el,submit}=phone;
+ const today=js('today()');
+ async function expense(amount,include,w='GCash',edit=false,date=today){
+  for(const [id,v] of Object.entries({type:'Expense',a:String(amount),date,w,cat:'Food',to:'',memo:'Lunch'}))el(id).value=v;
+  js(edit?'editTx(0)':'entry(parse("120 lunch gcash"))');
+  assert.equal(el('weeklyChoice').hidden,false);
+  assert.equal(/id="includeWeekly" checked/.test(el('dialog').innerHTML),!edit||js('db.tx[0].inWeeklyBudget!==false'));
+  el('includeWeekly').checked=include;
+  await submit();
+ }
+ await expense(120,false);
+ assert.equal(js('stats().left'),300000);
+ assert.equal(js('calc().bal[1]'),788000);
+ assert.equal(js('spent(today())'),12000);
+ assert.equal(js('spent(start(),today(),"Food")'),12000);
+ assert.match(js('weekly()'),/₱0 used.*₱3,000 left/);
+ assert.match(js('planner()'),/₱0 \/ ₱3,000/);
+ assert.match(js('activity()'),/Outside weekly budget/);
+ assert.ok(js('valid(clone())'));
+ assert.ok(!js("valid({...db,tx:[{...db.tx[0],inWeeklyBudget:'false'}]})"));
+ assert.equal(device(phone.localStorage).js('stats().left'),300000);
+ await mac.fire('tick');
+ assert.equal(mac.js('db.tx[0].inWeeklyBudget'),false);
+ assert.equal(mac.js('stats().used'),0);
+ await expense(120,true,'GCash',true);
+ assert.equal(js('stats().used'),12000);
+ assert.equal(js('calc().bal[1]'),788000);
+ assert.doesNotMatch(js('activity()'),/Outside weekly budget/);
+ await expense(500,false,'Metrobank');
+ assert.equal(js('calc().owed'),50000);
+ assert.equal(js('stats().left'),288000);
+ assert.equal(js('spent(today())'),62000);
+ js('resetWeek()');await submit();
+ await expense(70,false);await expense(30,true);
+ assert.equal(js('stats().left'),297000);
+ assert.equal(js('spent(today())'),72000);
+ assert.match(js('weekly()'),/₱30 since reset/);
+ await expense(90,false,'GCash',false,js('shift(start(),-1)'));
+ assert.match(js('weekOffset=-1;weekly()'),/₱0 used.*₱3,000 left/);
+ assert.match(js('db.week=0;weekly()'),/₱90 spent/);
+ for(const type of ['Income','Transfer','Debt payment']){
+  el('type').value=type;js('txFields()');assert.equal(el('weeklyChoice').hidden,true);
+ }
+ console.log('Expense exclusions, edits, actual spending, credit balances, resets, history, backup and sync passed.');
+}
+
 (async()=>{
  const a=device(),b=device();
  a.js("demo=false;commit({...blank(),open:[100000,0,0,0,0]},'start')");
@@ -236,5 +289,6 @@ async function weeklyResetChecks(){
  console.log('Two-device setup, authentication, sync, offline recovery, conflicts, backups, open forms, refresh, sign-out and demo safety passed.')
  await liveChecks();
  await weeklyResetChecks();
+ await allowanceChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 

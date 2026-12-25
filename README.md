@@ -37,6 +37,7 @@ Entries use local storage in the current browser. Sync is opt-in. It uses one le
 
 ## Phone controls
 
+- **Include in weekly budget** starts checked on new expenses. Uncheck it to skip the overall weekly allowance. The purchase still updates the wallet or credit balance, spending chart, daily and category totals, and transaction history. Tap any expense in Activity to change this choice later.
 - Tap **↻** next to the amount left under **This week**, or beside **Weekly** in the Planner. Confirm **Reset counter** to restart the current weekly allowance. Tap **Undo** right away to reverse it. The weekly limit and regular reset day stay the same. The chart, history, balances, daily and category totals still include earlier purchases. The daily suggestion uses the refreshed weekly amount.
 
 - Tap a wallet for a preselected payment method. Use the center **Add** button to choose a transaction type, amount and wallet.

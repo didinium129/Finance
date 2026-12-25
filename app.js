@@ -64,12 +64,11 @@ function calc(d=db){
  return {bal,total,owed,cardDeduction,reserved,saved,available};
 }
 const spent=(from,to=from,cat)=>sum(db.tx,t=>t.type==='Expense'&&t.date>=from&&t.date<=to&&(!cat||cat===t.cat)?t.a:0);
-// A manual restart affects only this week's allowance. Expenses keep their
-// original amounts and dates, including earlier purchases on the reset day.
+// Only the overall weekly allowance filters purchases. Keep spent() and
+// wallet calculations based on the actual transactions.
 function weeklyUsage(s,now,reset){
- if(!reset)return spent(s,now);
- return sum(db.tx,t=>t.type==='Expense'&&t.date<=now&&
-  (t.date>reset.date||(t.date===reset.date&&t.weekCycle===reset.cycle))?t.a:0);
+ return sum(db.tx,t=>t.type==='Expense'&&t.inWeeklyBudget!==false&&t.date>=s&&t.date<=now&&
+  (!reset||t.date>reset.date||(t.date===reset.date&&t.weekCycle===reset.cycle))?t.a:0);
 }
 function stats(){
  const now=today(),s=start(now);
@@ -147,10 +146,12 @@ function weekly(){
  const dates=days.map((_,i)=>shift(first,i));
  const values=dates.map(d=>spent(d)),peak=Math.max(1,...values);
  const reset=!weekOffset&&db.week&&currentReset;
- const used=reset?currentUsed:sum(values),left=db.week-used;
+ const actual=sum(values);
+ const used=!db.week?actual:weekOffset?weeklyUsage(first,dates[6]):currentUsed;
+ const left=db.week-used,usageLabel=reset?'since reset':used!==actual?'used':'spent';
  const picked=dates.includes(selectedDay)?selectedDay:null;
  const summary=picked?btn(`<span>${pretty(picked)} · ${money(spent(picked))} spent</span><b>View day</b>`,`dayView('${picked}')`,'daydetail'):
- `<div class="spread subtotal"><span>${money(used)} ${reset?'since reset':'spent'}</span>${db.week?`<span class="weeklyLeft"><b class="${left<0?'red':'green'}">${money(Math.abs(left))} ${left<0?'over':'left'}</b>${weekOffset?'':resetIcon()}</span>`:'<span class="muted">No limit</span>'}</div>`;
+ `<div class="spread subtotal"><span>${money(used)} ${usageLabel}</span>${db.week?`<span class="weeklyLeft"><b class="${left<0?'red':'green'}">${money(Math.abs(left))} ${left<0?'over':'left'}</b>${weekOffset?'':resetIcon()}</span>`:'<span class="muted">No limit</span>'}</div>`;
  return `<div class="spread charthead">
  <button class="period" onclick="calendar()">${sprite('calendar')} ${weekOffset===0?'This week':range(first)}</button>
  <div class="switchweek"><button aria-label="Previous week" onclick="moveWeek(-1)">‹</button>
@@ -264,7 +265,8 @@ function upcoming(){
 function transactions(list){
  return list.map(t=>{
  const i=db.tx.indexOf(t),inc=t.type==='Income',move=t.type==='Transfer',pay=t.type==='Debt payment',key=inc?'coin':move?'swap':pay?'metro':({Food:'food',Coffee:'coffee',Transport:'car',Shopping:'shopee'}[t.cat]||'other');
- return item(key,t.note||t.cat||t.type,[pretty(t.date),t.w+(t.to?' to '+t.to:''),t.note?t.cat||t.type:''].filter(Boolean).join(' · '),(inc?'+':move?'':'−')+money(t.a),'editTx('+i+')',inc?'green':'',credit.includes(t.w)?'On credit':'');
+ const outside=t.type==='Expense'&&t.inWeeklyBudget===false;
+ return item(key,t.note||t.cat||t.type,[pretty(t.date),t.w+(t.to?' to '+t.to:''),t.note?t.cat||t.type:'',outside?'Outside weekly budget':''].filter(Boolean).join(' · '),(inc?'+':move?'':'−')+money(t.a),'editTx('+i+')',inc?'green':'',credit.includes(t.w)?'On credit':'');
  }).join('')||empty('No transactions here yet.');
 }
 function dayView(d){period=d;filter='';page=1;render();scrollTo(0,0)}
@@ -283,7 +285,7 @@ function math(){
  const c=calc(),s=stats();return `<div class="col group">${[['Wallets',c.total],['Metrobank deduction',-c.cardDeduction],['SPayLater',-c.bal[4]],['Planned expenses',-c.reserved],['Protected savings',-c.saved]].map(([a,b])=>detail(a,money(b))).join('')}
  <div class="note ${c.available<0?'bad':''}">${detail(c.available<0?'Shortfall':'Available',money(Math.abs(c.available)))}<br>${detail('Suggested today',money(s.guide))}</div>
  <div class="cardInfo">${cardSwitch()}
- <p>${db.deductMetrobank===false?'Metrobank is excluded from available funds. You still owe the card balance.':'Available funds exclude the full unpaid Metrobank balance.'} SPayLater stays deducted. Card purchases still count toward spending limits.</p></div>
+ <p>${db.deductMetrobank===false?'Metrobank is excluded from available funds. You still owe the card balance.':'Available funds exclude the full unpaid Metrobank balance.'} SPayLater stays deducted. You can exclude individual purchases from your weekly budget when you log or edit them.</p></div>
  <p>The daily suggestion divides the smaller of available funds and remaining weekly budget across ${s.remaining} day${s.remaining===1?'':'s'}, including today. Your remaining daily limit also applies. Category limits are tracked separately.</p>${btn('Edit spending limits','budgets()','pale')}</div>`;
 }
 function breakdown(){modal('Balance breakdown',math())}
@@ -447,6 +449,7 @@ function payDebt(i){entry({type:types[3],to:credit[i],a:Math.min(db.due[i].a||In
 function editTx(i){entry(db.tx[i],i)}
 function txFields(t={}){
  const n=types.indexOf(val('type')),from=n===0?all:cash,w=from.includes(t.w)?t.w:db.last;
+ $('weeklyChoice').hidden=n!==0;
  $('fields').innerHTML=`<div class="walletChoices"><h3>${n===1?'Received in':'Paid from'}</h3>
  <div id="walletBar" class="walletBar">${from.map(x=>`<button type="button" aria-pressed="${w===x}" onclick="switchWallet('${x}')">${x}</button>`).join('')}</div>
  <div hidden>${select('Wallet','w',from,w)}</div></div>`+
@@ -462,6 +465,7 @@ function entry(t={},i=-1,pi=-1){
  `<div>${num('Amount','a',t.a,true,'class="money"')}`+
  (!t.a?`<div class="presets">${[20,50,100,150,200].map(a=>btn('₱'+a,'fillAmount('+a+')','preset')).join('')}</div>`:'')+'</div>'+
  '<div id="fields" class="col"></div>'+
+ `<label class="weeklyChoice" id="weeklyChoice"><input type="checkbox" id="includeWeekly" ${i<0||t.inWeeklyBudget!==false?'checked':''}>Include in weekly budget</label>`+
  `<details ${t.note||i>=0||t.date&&t.date!==today()?'open':''}><summary>Note & date <span>${!t.date||t.date===today()?'Today':pretty(t.date)}</span></summary><div class="row">`+
  input('Note (optional)','memo',t.note,'maxlength="130" placeholder="e.g. Lunch"')+
  input('Date','date',t.date||today(),'required type="date" max="'+today()+'"')+'</div></details>'+
@@ -470,6 +474,7 @@ function entry(t={},i=-1,pi=-1){
  i>=0?'Save changes':'Save transaction',()=>{
  const d=clone(),x={type:val('type'),a:amount('a'),w:val('w'),to:$('to')?val('to'):'',cat:$('cat')?val('cat'):'',date:val('date'),note:val('memo')};
  if(x.w===x.to)return error('Choose two different wallets.');
+ if(x.type==='Expense'&&$('includeWeekly').checked===false)x.inWeeklyBudget=false;
  // Keep edited purchases in their original cycle. Repeats are new entries.
  if(i>=0&&d.tx[i].weekCycle)x.weekCycle=d.tx[i].weekCycle;
  if(i<0&&d.weekReset?.date===x.date)x.weekCycle=d.weekReset.cycle;
@@ -529,7 +534,8 @@ function valid(d){
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
  d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name)&&(g.by===undefined||validGoalDate(g.by)))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&
- d.tx.every(t=>(t.weekCycle===undefined||cycle(t.weekCycle))&&n(t.a)&&t.a&&txt(t.note)&&dt(t.date)&&t.date<=today()&&types.includes(t.type)&&
+ d.tx.every(t=>(t.inWeeklyBudget===undefined||typeof t.inWeeklyBudget==='boolean')&&
+ (t.weekCycle===undefined||cycle(t.weekCycle))&&n(t.a)&&t.a&&txt(t.note)&&dt(t.date)&&t.date<=today()&&types.includes(t.type)&&
  (t.type==='Expense'?all.includes(t.w)&&cats.includes(t.cat)&&!t.to:cash.includes(t.w)&&(t.type==='Income'?sources.includes(t.cat)&&!t.to:!t.cat&&t.w!==t.to&&(t.type==='Transfer'?cash:credit).includes(t.to))))&&calc(d).bal.every(x=>x>=0)
 }
 async function restore(input){

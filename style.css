@@ -189,6 +189,9 @@ label:has(input[type=file]){overflow-wrap:anywhere}
 .typeBar button,.walletBar button,.preset{flex:auto;font-size:.87rem;min-height:44px;border-radius:5px;padding-inline:6px}
 .typeBar button[aria-pressed=true],.walletBar button[aria-pressed=true]{background:#713e27;color:#fff7e8}
 .walletBar{margin-top:6px}
+.weeklyChoice{display:flex;align-items:center;gap:10px;min-height:44px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.weeklyChoice:has(:checked){background:#fff0cf;border-color:#dab889}
+.weeklyChoice input{width:20px;height:20px;min-height:20px;margin:0;padding:0;flex:none;accent-color:var(--rust);cursor:pointer}
 .walletBar button,.preset{background:#ffefcf;border:1px solid #cca673}
 .preset{font-family:var(--mono)}
 .presets{margin-top:6px}
