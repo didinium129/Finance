@@ -83,6 +83,48 @@ function pplPanel(){
  btn('Plan '+pplDays[pplDay][0]+' for '+pretty(moveDate),'moveEdit(-1,false,5)','primary')+
  '<details><summary>How to start and progress</summary><p>Try Push on Monday, Pull on Wednesday and Legs on Friday. If duty gets in the way, pick up with the next session. This introductory split trains each group directly once a week. For twice-weekly coverage on three days, use full-body sessions instead.</p><p>Start with Return for two weeks. Choose a weight that leaves 2–3 good reps in reserve. For one-sided lifts, do both sides before resting. Switch to Standard when recovered. Once every set reaches the top of its range with good form twice in a row, increase weight by the smallest step and restart at the low end.</p><p>Allow 10 minutes to warm up, '+(minutes-15)+' minutes for lifting including rests and setup, and 5 minutes to finish. Skip the last accessory if time runs short. Stop if you feel sharp pain. Record actual minutes and weights in Edit.</p><a href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noopener">ACSM guidance</a> · <a href="https://journal.iusca.org/index.php/Journal/article/view/81" target="_blank" rel="noopener">Rest intervals</a></details>'
 }
+const reviewSubjects=['OB-GYN','Surgery','Internal Medicine','Pediatrics','Anatomy & Histology','Physiology','Biochemistry','Microbiology & Parasitology','Pathology','Pharmacology','Legal Medicine & Ethics','Preventive Medicine','Mixed subjects'];
+const reviewModes=['Active recall','Anki','Practice questions','Reading','School review','Catch-up'];
+let reviewAnchor='';
+function studyWeek(n){reviewAnchor=n?shift(reviewAnchor||today(),7*n):'';render()}
+function studyTime(m){return m>=60?Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':''):m+'m'}
+function studyView(){
+ const first=start(reviewAnchor||today()),end=shift(first,7);
+ const all=(db.reviews||[]).map((x,i)=>({...x,i})).sort((a,b)=>a.date.localeCompare(b.date));
+ const week=all.filter(x=>x.date>=first&&x.date<end),done=week.filter(x=>x.done),late=all.filter(x=>!x.done&&x.date<first&&x.date<today());
+ const total=sum(done,x=>x.total),correct=sum(done,x=>x.correct);
+ const card=x=>'<article class="panel col studycard"><div class="spread"><b>'+pretty(x.date,{weekday:'short',month:'short',day:'numeric'})+' · '+studyTime(x.min)+'</b>'+btn('Edit','studyEdit('+x.i+')')+'</div><div><small>'+esc(x.subject)+' · '+esc(x.mode)+'</small><h3>'+esc(x.topic)+'</h3>'+
+ (x.done&&x.total?'<b>'+x.correct+'/'+x.total+' correct · '+Math.round(100*x.correct/x.total)+'%</b>':'')+
+ (x.notes?'<p>'+esc(x.notes)+'</p>':'')+'</div><div class="spread">'+(x.done?btn('Review again','studyEdit('+x.i+',true)'):x.date<today()?btn('Move to today','studyAction('+x.i+',1)'):'<span>Planned</span>')+
+ (x.date<=today()?btn(x.done?'✓ Reopen':'Log session','studyEdit('+x.i+',false,true)',x.done?'outline':'primary'):'')+'</div></article>';
+ return '<div class="col"><section class="panel col"><div class="spread">'+btn('‹ Prev','studyWeek(-1)')+'<b>'+range(first)+'</b>'+btn('Next ›','studyWeek(1)')+'</div><div class="spread"><h2>'+studyTime(sum(done,x=>x.min))+' studied</h2>'+btn('This week','studyWeek(0)')+'</div><progress aria-label="Sessions completed" max="'+(week.length||1)+'" value="'+done.length+'"></progress><p>'+done.length+' of '+week.length+' sessions done · '+studyTime(sum(week.filter(x=>!x.done),x=>x.min))+' left'+(total?'<br>'+correct+' of '+total+' correct · '+Math.round(100*correct/total)+'% accuracy':'')+'</p></section>'+
+ '<div class="spread"><h2>Review plan</h2>'+btn('+ Session','studyEdit()','primary')+'</div>'+
+ (late.length?'<details class="panel"><summary>Catch up · '+late.length+' earlier sessions</summary><div class="col">'+late.map(card).join('')+'</div></details>':'')+
+ (week.length?week.map(card).join(''):'<section class="panel col"><div class="cardInfo">'+sprite('pencil')+'<h3>Plan your first review this week</h3></div><div class="row">'+btn('Anki · 25 min','studyEdit(-1,false,false,1)','outline')+btn('Questions · 45 min','studyEdit(-1,false,false,2)','outline')+'</div></section>')+'</div>'
+}
+function studyAction(i,kind){
+ const d=clone();if(kind){d.reviews[i].date=today();reviewAnchor=''}else d.reviews.splice(i,1);
+ commit(d,kind?'Moved to today':'Session removed')
+}
+function studyEdit(i=-1,again=false,toggle=false,mode=0){
+ const old=db.reviews?.[i],x=old||{},done=again?false:toggle?!x.done:!!x.done;
+ const when=again?shift(x.date<today()?today():x.date,3):x.date||reviewAnchor||today();
+ modal(again?'Review again':toggle&&done?'Log session':old?'Edit review':'Plan a review',
+ select('Subject','rs',reviewSubjects,x.subject)+input('Topic','rt',x.topic,'required maxlength="120" placeholder="e.g. Preeclampsia"')+
+ select('Study method','rm',reviewModes,x.mode||reviewModes[mode])+
+ input('Date','rd',when,'type="date" min="1900-01-01" max="2199-12-31" required')+
+ '<div class="row">'+input('Minutes','rmin',x.min||(mode===2?45:25),'type="number" min="1" max="1440" required')+select('Status','rstatus',['Planned','Completed'],done?'Completed':'Planned')+'</div>'+
+ '<div class="row">'+input('Correct','rc',!again&&x.total?x.correct:'','type="number" min="0" max="9999"')+input('Questions','rq',!again&&x.total?x.total:'','type="number" min="1" max="9999"')+'</div>'+
+ note('Scores are optional. Only completed sessions count towards study time and accuracy.')+
+ input('Notes / weak points','rn',again?'':x.notes,'maxlength="150"'),'Save session',()=>{
+ const d=clone(),entry={subject:val('rs'),topic:val('rt'),mode:val('rm'),date:val('rd'),min:+val('rmin'),done:val('rstatus')==='Completed',correct:+val('rc'),total:+val('rq'),notes:val('rn')};
+ if(!entry.topic)return error('Enter a topic.');
+ if(entry.date>today()&&entry.done)return error('Choose a past date or today to log a completed session.');
+ if(!!val('rc')!==!!val('rq')||entry.correct>entry.total)return error('Enter both score fields with correct answers no higher than questions, or leave both blank.');
+ d.reviews??=[];if(!old||again)d.reviews.push(entry);else d.reviews[i]=entry;
+ reviewAnchor=entry.date;commit(d,'Review saved')
+ },old&&!again?btn('Delete session','studyAction('+i+',0)'):'')
+}
 function moveTo(d){moveDate=d;render()}
 function movement(){
  const first=start(moveDate),list=db.workouts||[],week=list.filter(x=>x.date>=first&&x.date<=shift(first,6)),done=week.filter(x=>x.done);
@@ -124,7 +166,7 @@ const categoryIcons={
  Food:'food',Coffee:'coffee',Transport:'car',Shopping:'shopping',Clerkship:'clerkship',
  Bills:'bills',Health:'health',Leisure:'leisure',Fees:'fees',Other:'other'
 };
-const cash=['Cash','GCash','BPI'],credit=['Metrobank','SPayLater'],all=[...cash,...credit],cats=Object.keys(categoryIcons),sources=['Weekly allowance','Scholarship','Other income'],types=['Expense','Income','Transfer','Debt payment'],days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],pages=['Overview','Activity','Wallets','Planner','Move'];
+const cash=['Cash','GCash','BPI'],credit=['Metrobank','SPayLater'],all=[...cash,...credit],cats=Object.keys(categoryIcons),sources=['Weekly allowance','Scholarship','Other income'],types=['Expense','Income','Transfer','Debt payment'],days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],pages=['Overview','Activity','Wallets','Planner','Move','Compre'];
 const sum=(a,fn=x=>x)=>a.reduce((s,x)=>s+fn(x),0);
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Manila'}).format(new Date());
 const date=x=>new Date(x+'T12:00:00Z'),shift=(d,n)=>new Date(+date(d)+n*86400000).toISOString().slice(0,10),day=x=>date(x).getUTCDay();
@@ -190,7 +232,7 @@ function commit(d,msg,allow=true){
  if(!demo){try{localStorage.setItem(key,JSON.stringify(d))}catch{return error('Unable to save. Check browser storage and export a backup.')}}
  undo=allow?db:null;db=d;if(!demo)window.IponSync?.changed();dlg.close();render();toast(msg,allow);return true
 }
-function go(i){weekOffset=0;selectedDay='';page=i;period='All dates';filter='';render();window.scrollTo(0,0)}
+function go(i){if(i!==5&&window.location?.hash==="#compre")window.history.replaceState(null,"",window.location.pathname+window.location.search);weekOffset=0;selectedDay='';page=i;period='All dates';filter='';render();window.scrollTo(0,0)}
 const btn=(s,act,cls='link')=>`<button type="button" class="${cls}" onclick="${act}">${s}</button>`;
 const head=(s,b='')=>`<div class="spread head"><h2>${s}</h2>${b}</div>`;
 const box=(s,body,b='',cls='')=>`<section class="panel ${cls}">${head(s,b)}${body}</section>`;
@@ -422,15 +464,20 @@ function toggleAmounts(){
 }
 function render(){moveDate??=today();
  shownDate=today();
- const navitem=i=>`<button aria-current="${i===page?'page':'false'}" onclick="go(${i})">${sprite(['home','book','cash','calendar','lift'][i])}<span>${i?pages[i]:'Home'}</span></button>`;
- $('nav').innerHTML=navitem(0)+navitem(1)+btn(icon('plus')+'<span>Add</span>','entry()','add')+navitem(2)+navitem(3)+navitem(4);
+ const navitem=i=>`<button aria-current="${i===page?'page':'false'}" onclick="go(${i})">${sprite(['home','book','cash','calendar','lift','pencil'][i])}<span>${i?pages[i]:'Home'}</span></button>`;
+ $('nav').innerHTML=navitem(0)+navitem(1)+btn(icon('plus')+'<span>Add</span>','entry()','add')+navitem(2)+navitem(3)+navitem(4)+navitem(5);
+ const bar=$('nav'),active=bar.querySelector?.('[aria-current="page"]');
+ if(active && bar.scrollWidth>bar.clientWidth){
+ const left=active.offsetLeft-bar.scrollLeft;
+ if(left<0||left+active.offsetWidth>bar.clientWidth)bar.scrollLeft=active.offsetLeft-(bar.clientWidth-active.offsetWidth)/2;
+ }
  $('privacy').innerHTML=icon(hide?'hide':'eye');
  $('privacy').setAttribute?.('aria-label',hide?'Show amounts':'Hide amounts');
  $('stamp').innerHTML=`<button onclick="calendar()" aria-label="Open calendar">${pretty(today(),{weekday:'short',month:'short',day:'numeric'})}</button>`;
  app.innerHTML=`${demo?btn('Sample data <span>Set up my balances</span>','setup()','demo'):''}
  ${storageIssue?'<p class="note bad">Storage unavailable. Changes may be temporary. Export a backup before closing.</p>':''}
  ${page?`<div class="spread pagetitle"><h1>${pages[page]}</h1>${page===1?btn('Calendar','calendar()'):''}</div>`:''}
- ${[overview,activity,accounts,planner,movement][page]()}`;
+ ${[overview,activity,accounts,planner,movement,studyView][page]()}`;
  if(!page){
   const chart=$('weekBox');
   let origin;
@@ -668,7 +715,7 @@ function backup(data=db,prefix='ipon-'){
 function valid(d){
  const n=x=>Number.isSafeInteger(x)&&x>=0&&x<=99999999900,txt=x=>typeof x==='string'&&x.length<=150,dt=x=>txt(x)&&/^\d{4}-\d\d-\d\d$/.test(x)&&shift(x,0)===x;
  const cycle=x=>Number.isSafeInteger(x)&&x>0;
- return (d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
+ return (d.reviews===undefined||(Array.isArray(d.reviews)&&d.reviews.every(x=>dt(x.date)&&txt(x.topic)&&txt(x.notes)&&reviewSubjects.includes(x.subject)&&reviewModes.includes(x.mode)&&cycle(x.min)&&typeof x.done==="boolean"&&n(x.correct)&&n(x.total)&&x.correct<=x.total)))&&(d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
  d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name)&&(g.by===undefined||validGoalDate(g.by)))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&
@@ -720,6 +767,7 @@ function goalRequest(hash){
  return {name,by};
 }
 function openGoalShortcut(){
+ if(window.location.hash==="#compre"){go(5);return}
  const request=goalRequest(window.location.hash);
  if(!request)return;
  const {name,by}=request;
