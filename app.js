@@ -31,6 +31,58 @@ const routines=[
  ['Gym day',25,['Warm-up · 5 min','Leg press · 2 × 8','Seated row · 2 × 8','Chest press · 2 × 8']],
  ['Custom workout',10,[]]
 ];
+
+// Each row pairs a floor/standing option with a gym exercise and its rep target.
+const pplDays=[
+ ['Push','Chest, shoulders & triceps',[
+ ['Dumbbell floor press','Machine chest press','8–12'],
+ ['Standing dumbbell shoulder press','Seated machine shoulder press','8–12'],
+ ['Push-up from knees or toes','Incline dumbbell press','8–12'],
+ ['Dumbbell lateral raise','Cable lateral raise','12–18'],
+ ['Two-hand dumbbell overhead triceps extension','Rope triceps pressdown','10–15']]],
+ ['Pull','Back, rear shoulders & biceps',[
+ ['One-arm dumbbell row, free hand on thigh','Neutral-grip lat pulldown','8–12'],
+ ['Dumbbell high row, elbows out','Chest-supported row','10–12'],
+ ['Dumbbell shrug','Cable shrug','10–15'],
+ ['Bent-over dumbbell reverse fly','Reverse pec deck','12–18'],
+ ['Alternating dumbbell curl','Cable curl','10–15'],
+ ['Dumbbell hammer curl','Rope hammer curl','10–15']]],
+ ['Legs','Quads, hamstrings, glutes & calves',[
+ ['Goblet squat','Leg press','8–12'],
+ ['Dumbbell Romanian deadlift','Dumbbell Romanian deadlift','8–12'],
+ ['Dumbbell reverse lunge','Dumbbell split squat','8–10'],
+ ['Dumbbell glute bridge on floor','Seated leg curl','10–15'],
+ ['Standing dumbbell calf raise','Machine calf raise','12–20'],
+ ['Dead bug','Dead bug','8–10']]]
+];
+let pplPlace=0,pplLong=0,pplDay=0;
+function pplPlan(){
+ const [title,,moves]=pplDays[pplDay],minutes=pplLong?75:60;
+ const steps=moves.map(([home,gym,reps],i)=>{
+  const lift=pplPlace?gym:home,side=/One-arm|Alternating|lunge|split squat|Dead bug|Cable lateral/.test(lift);
+  const sets=pplLong&&(i<3||moves.length===5&&i===3)?3:2;
+  const rest=i<2||i===2&&pplDay!==1?'2–3 min':'60–90 sec';
+  return lift+' · '+sets+' × '+reps+(side?' each side':'')+' · rest '+rest
+ });
+ return [title+' · '+(pplPlace?'Gym':'Home')+' · '+(pplLong?'Standard':'Return'),minutes,
+ ['Warm up · 5 min easy movement + 5 min lighter practice sets on the first lift',...steps,'Easy walk and log weights · 5 min']];
+}
+function pplSwitch(group,index){
+ if(group===0)pplPlace=index;
+ if(group===1)pplLong=index;
+ if(group===2)pplDay=index;
+ $('ppl').innerHTML=pplPanel()
+}
+function pplPanel(){
+ const [title,minutes,steps]=pplPlan();
+ const choices=(group,items,active)=>'<div class="pplchoices">'+items.map((x,i)=>'<button type="button" aria-pressed="'+(i===active)+'" onclick="pplSwitch('+group+','+i+')">'+x+'</button>').join('')+'</div>';
+ return '<div class="cardInfo">'+sprite('lift')+'<h2>Push / Pull / Legs</h2></div>'+
+ choices(0,['Home · dumbbells','Gym'],pplPlace)+choices(1,['Return · 60 min','Standard · 75 min'],pplLong)+choices(2,['Push','Pull','Legs'],pplDay)+
+ '<div><h3>'+pplDays[pplDay][1]+'</h3><small>'+(pplPlace?'Gym equipment':'Dumbbells and floor space only')+' · '+minutes+' min planned</small></div>'+
+ steps.map((s,i)=>{const [name,...rest]=s.split(' · ');return '<div class="pplline"><b>'+name+'</b><br>'+rest.join(' · ')+'</div>'}).join('')+
+ btn('Plan '+pplDays[pplDay][0]+' for '+pretty(moveDate),'moveEdit(-1,false,5)','primary')+
+ '<details><summary>How to start and progress</summary><p>Try Push on Monday, Pull on Wednesday and Legs on Friday. If duty gets in the way, pick up with the next session. This introductory split trains each group directly once a week. For twice-weekly coverage on three days, use full-body sessions instead.</p><p>Start with Return for two weeks. Choose a weight that leaves 2–3 good reps in reserve. For one-sided lifts, do both sides before resting. Switch to Standard when recovered. Once every set reaches the top of its range with good form twice in a row, increase weight by the smallest step and restart at the low end.</p><p>Allow 10 minutes to warm up, '+(minutes-15)+' minutes for lifting including rests and setup, and 5 minutes to finish. Skip the last accessory if time runs short. Stop if you feel sharp pain. Record actual minutes and weights in Edit.</p><a href="https://acsm.org/resistance-training-guidelines-update-2026/" target="_blank" rel="noopener">ACSM guidance</a> · <a href="https://journal.iusca.org/index.php/Journal/article/view/81" target="_blank" rel="noopener">Rest intervals</a></details>'
+}
 function moveTo(d){moveDate=d;render()}
 function movement(){
  const first=start(moveDate),list=db.workouts||[],week=list.filter(x=>x.date>=first&&x.date<=shift(first,6)),done=week.filter(x=>x.done);
@@ -43,7 +95,7 @@ function movement(){
  x.steps.map((s,j)=>btn((s.ok?'☑ ':'☐ ')+esc(s.text),'moveCheck('+i+','+j+')','mvstep'+(s.ok?' tick':''))).join('')+
  (x.notes?note(esc(x.notes)):'')+'<div class="spread">'+btn('Copy to…','moveEdit('+i+',true)')+btn(x.done?'✓ Completed · Reopen':'Finish workout','moveCheck('+i+')',x.done?'outline':'primary')+'</div></section>').join('')||
  '<section class="panel col"><div class="cardInfo">'+sprite('leaf')+'<div><h3>Open day</h3><p>Keep it for rest or pick a routine below.</p></div></div></section>')+
- '<h2>Quick routines</h2><div class="row">'+routines.slice(0,4).map(([n,m],i)=>btn(sprite(['lift','health','leaf','lift'][i])+'<span>'+n+'<br><small>'+m+' min</small></span>','moveEdit(-1,false,'+i+')','outline mvpick')).join('')+'</div></div>'
+ '<section id="ppl" class="panel col">'+pplPanel()+'</section><h2>Quick routines</h2><div class="row">'+routines.slice(0,4).map(([n,m],i)=>btn(sprite(['lift','health','leaf','lift'][i])+'<span>'+n+'<br><small>'+m+' min</small></span>','moveEdit(-1,false,'+i+')','outline mvpick')).join('')+'</div></div>'
 }
 function moveCheck(i,j){
  const d=clone(),x=d.workouts[i];
@@ -53,9 +105,9 @@ function moveCheck(i,j){
  commit(d,j==null&&x.done?'Workout complete!':'Progress saved')
 }
 function moveEdit(i=-1,copy=false,r=4){
- const old=db.workouts?.[i], [name,min,steps]=routines[r],x=old||{name:r===4?'':name,min,steps:steps.map(text=>({text}))};
+ const old=db.workouts?.[i], [name,min,steps]=r===5?pplPlan():routines[r],x=old||{name:r===4?'':name,min,steps:steps.map(text=>({text}))};
  modal(copy?'Copy workout':old?'Edit workout':'Plan workout',
- '<label>Workout name<input id="mvname" maxlength="70" required value="'+esc(x.name)+'"></label><div class="row"><label>Date<input type="date" id="mvdate" required min="1900-01-01" max="2199-12-31" value="'+(copy?shift(moveDate,7):moveDate)+'"></label><label>Minutes<input id="mvmin" type="number" min="1" max="1440" required value="'+x.min+'"></label></div><label>Exercises · one per line<textarea rows="5" maxlength="3000" id="mvsteps" placeholder="Squats · 2 × 8">'+esc(x.steps.map(s=>s.text).join('\n'))+'</textarea></label><label>Notes<input id="mvnotes" maxlength="300" placeholder="Weights, reps or how you felt" value="'+esc(copy?'':x.notes)+'"></label>',
+ '<label>Workout name<input id="mvname" maxlength="70" required value="'+esc(x.name)+'"></label><div class="row"><label>Date<input type="date" id="mvdate" required min="1900-01-01" max="2199-12-31" value="'+(copy?shift(moveDate,7):moveDate)+'"></label><label>Minutes<input id="mvmin" type="number" min="1" max="1440" required value="'+x.min+'"></label></div><label>Exercises · one per line<textarea rows="8" maxlength="3000" id="mvsteps" placeholder="Squats · 2 × 8">'+esc(x.steps.map(s=>s.text).join('\n'))+'</textarea></label><label>Notes<input id="mvnotes" maxlength="300" placeholder="Weights, reps or how you felt" value="'+esc(copy?'':x.notes)+'"></label>',
  'Save workout',()=>{
  const d=clone(),date=val('mvdate'),name=val('mvname').trim();
  if(!name)return error('Enter a workout name.');
