@@ -23,7 +23,11 @@ const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="c
 $('settings').innerHTML=icon('settings');
 $('logo').innerHTML=sprite('leaf')+pixelText('Ipon');
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
-const cash=['Cash','GCash','BPI'],credit=['Metrobank','SPayLater'],all=[...cash,...credit],cats=['Food','Coffee','Transport','Shopping','Clerkship','Bills','Health','Leisure','Fees','Other'],sources=['Weekly allowance','Scholarship','Other income'],types=['Expense','Income','Transfer','Debt payment'],days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],pages=['Overview','Activity','Wallets','Planner'];
+const categoryIcons={
+ Food:'food',Coffee:'coffee',Transport:'car',Shopping:'shopping',Clerkship:'clerkship',
+ Bills:'bills',Health:'health',Leisure:'leisure',Fees:'fees',Other:'other'
+};
+const cash=['Cash','GCash','BPI'],credit=['Metrobank','SPayLater'],all=[...cash,...credit],cats=Object.keys(categoryIcons),sources=['Weekly allowance','Scholarship','Other income'],types=['Expense','Income','Transfer','Debt payment'],days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],pages=['Overview','Activity','Wallets','Planner'];
 const sum=(a,fn=x=>x)=>a.reduce((s,x)=>s+fn(x),0);
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Manila'}).format(new Date());
 const date=x=>new Date(x+'T12:00:00Z'),shift=(d,n)=>new Date(+date(d)+n*86400000).toISOString().slice(0,10),day=x=>date(x).getUTCDay();
@@ -267,7 +271,8 @@ function upcoming(){
 }
 function transactions(list){
  return list.map(t=>{
- const i=db.tx.indexOf(t),inc=t.type==='Income',move=t.type==='Transfer',pay=t.type==='Debt payment',key=inc?'coin':move?'swap':pay?'metro':({Food:'food',Coffee:'coffee',Transport:'car',Shopping:'shopee'}[t.cat]||'other');
+ const i=db.tx.indexOf(t),inc=t.type==='Income',move=t.type==='Transfer',pay=t.type==='Debt payment';
+ const key=inc?'coin':move?'swap':pay?(t.to==='SPayLater'?'shopee':'metro'):categoryIcon(t.cat);
  const outside=t.type==='Expense'&&t.inWeeklyBudget===false;
  return item(key,t.note||t.cat||t.type,[pretty(t.date),t.w+(t.to?' to '+t.to:''),t.note?t.cat||t.type:'',outside?'Outside weekly budget':''].filter(Boolean).join(' · '),(inc?'+':move?'':'−')+money(t.a),'editTx('+i+')',inc?'green':'',credit.includes(t.w)?'On credit':'');
  }).join('')||empty('No transactions here yet.');
@@ -292,8 +297,15 @@ function math(){
  <p>The daily suggestion divides the smaller of available funds and remaining weekly budget across ${s.remaining} day${s.remaining===1?'':'s'}, including today. Your remaining daily limit also applies. Category limits are tracked separately.</p>${btn('Edit spending limits','budgets()','pale')}</div>`;
 }
 function breakdown(){modal('Balance breakdown',math())}
+function categoryIcon(cat){
+ return cats.includes(cat)?categoryIcons[cat]:'other';
+}
+function categoryLabel(cat){
+ return `<span class="categoryLabel">${sprite(categoryIcon(cat))}${esc(cat)}</span>`;
+}
 function meter(label,a,b,act,goal=false,caption=''){
- const over=a>b&&!goal;return `<button class="budget" onclick="${act}"><span class="spread"><span>${esc(label)}</span><small class="${over?'red':''}">${money(a)} / ${money(b)}</small></span><div class="bar"><div style="width:${Math.min(100,100*a/b)}%;background:${over?'#bd4625':goal?'#738353':'#d48242'}"></div></div>${caption?'<small class="pace">'+esc(caption)+'</small>':''}</button>`;
+ const title=!goal&&cats.includes(label)?categoryLabel(label):`<span>${esc(label)}</span>`;
+ const over=a>b&&!goal;return `<button class="budget" onclick="${act}"><span class="spread">${title}<small class="${over?'red':''}">${money(a)} / ${money(b)}</small></span><div class="bar"><div style="width:${Math.min(100,100*a/b)}%;background:${over?'#bd4625':goal?'#738353':'#d48242'}"></div></div>${caption?'<small class="pace">'+esc(caption)+'</small>':''}</button>`;
 }
 function planner(){
  const {s,now,used,reset}=stats();
@@ -381,7 +393,7 @@ function setup(resumeGoal=false){
 }
 function budgets(){
  modal('Spending limits',select('Week starts on','first',days,days[db.start])+
- '<div class="row">'+num('Weekly','week',db.week)+num('Daily','daily',db.daily)+'</div><h3>Weekly category limits</h3><div class="row">'+cats.map((c,i)=>num(c,'c'+i,db.limits[c])).join('')+'</div><p>Leave any limit blank to turn it off.</p>','Save limits',()=>{
+ '<div class="row">'+num('Weekly','week',db.week)+num('Daily','daily',db.daily)+'</div><h3>Weekly category limits</h3><div class="row">'+cats.map((c,i)=>num(categoryLabel(c),'c'+i,db.limits[c])).join('')+'</div><p>Leave any limit blank to turn it off.</p>','Save limits',()=>{
  const d=clone();d.week=amount('week');d.daily=amount('daily');d.start=days.indexOf(val('first'));cats.forEach((c,i)=>d.limits[c]=amount('c'+i));commit(d,'Limits saved')
  });
 }
@@ -457,13 +469,25 @@ function updateAllowanceHint(){
  const hint=$('allowanceHint');
  if(hint)hint.hidden=!isWeeklyAllowance(val('type'),$('cat')?.value);
 }
+function categoryPicker(value){
+ const selected=cats.includes(value)?value:cats[0];
+ return `<div class="categoryPicker">
+  ${select('Category','cat',cats,selected,'onchange="updateCategoryIcon(this.value)"')}
+  <span id="categoryPreview" aria-hidden="true">${sprite(categoryIcon(selected))}</span>
+ </div>`;
+}
+function updateCategoryIcon(value){
+ $('categoryPreview').innerHTML=sprite(categoryIcon(value));
+}
 function txFields(t={}){
  const n=types.indexOf(val('type')),from=n===0?all:cash,w=from.includes(t.w)?t.w:db.last;
  $('weeklyChoice').hidden=n!==0;
  $('fields').innerHTML=`<div class="walletChoices"><h3>${n===1?'Received in':'Paid from'}</h3>
  <div id="walletBar" class="walletBar">${from.map(x=>`<button type="button" aria-pressed="${w===x}" onclick="switchWallet('${x}')">${x}</button>`).join('')}</div>
  <div hidden>${select('Wallet','w',from,w)}</div></div>`+
- (n<2?select(n?'Source':'Category','cat',n?sources:cats,t.cat,n?'onchange="updateAllowanceHint()"':''):select(n===2?'Transfer to':'Pay off','to',n===2?cash:credit,t.to||(n===2?cash.find(x=>x!==w):credit[0])))+
+ (n===0?categoryPicker(t.cat):
+  n===1?select('Source','cat',sources,t.cat,'onchange="updateAllowanceHint()"'):
+  select(n===2?'Transfer to':'Pay off','to',n===2?cash:credit,t.to||(n===2?cash.find(x=>x!==w):credit[0])))+
  (n===3?note('A payment reduces your wallet and debt together. Record fees separately.'):'');
  updateAllowanceHint();
 }
@@ -526,7 +550,7 @@ function parse(text){
  if(/\b(transfer|move|send|sent|withdraw|withdrawal|lipat)\b/.test(s))return {a,type:types[2],w,to:wallets[1]};
  if(payment)return {a,type:types[3],w,to:cc};
  if(inc)return {a,type:types[1],w,cat:/scholarship|stipend/.test(s)?sources[1]:/allowance|baon/.test(s)?sources[0]:sources[2]};
- const cat=cats[[/lunch|dinner|breakfast|food|meal|snack|rice|burger|kain/,/coffee|latte|americano|kape|starbucks|cafe/,/taxi|fare|jeep|grab|bus|ride|tricycle|pamasahe/,/shopping|shoes|clothes|shopee|lazada/,/clerk|scrubs|duty|hospital/,/bill|load|internet|rent/,/health|meds|medicine|pharmacy/,/movie|date|leisure/,/fee|interest/].findIndex(r=>r.test(s))]||'Other';
+ const cat=cats[[/lunch|dinner|breakfast|food|meal|snack|rice|burger|kain/,/coffee|latte|americano|kape|starbucks|cafe/,/taxi|fare|jeep|grab|bus|ride|tricycle|pamasahe/,/shopping|shoes|clothes|shopee|lazada/,/clerk|scrubs|duty|hospital/,/bill|load|internet|rent/,/health|\bmeds?\b|medicine|medication|pharmacy|gamot|botika/,/movie|date|leisure/,/fee|interest/].findIndex(r=>r.test(s))]||'Other';
  const note=s.replace(/\b(g\s*cash|cash|bpi|metro\s*bank|credit card|s(?:hopee)?\s*pay\s*later|php|pesos?|spent|paid|for|using|via|from|with|on|i)\b|₱|\d+(\.\d+)?/g,' ').trim().replace(/\s+/g,' ');
  return {type:types[0],a,w:cc||w,cat,note:note.slice(0,1).toUpperCase()+note.slice(1,130)}
 }

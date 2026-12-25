@@ -167,3 +167,28 @@ assert.equal(opened.i,-1)
 assert.equal(JSON.stringify(db.goals),originalGoals)
 console.log('Goal matching and explicit save behavior passed.')
 `,ctx)
+vm.runInContext(`
+db=blank()
+db.open[0]=500000
+assert.equal(new Set(cats.map(categoryIcon)).size,cats.length)
+for(const cat of cats){
+ const k=categoryIcon(cat)
+ assert.ok(tiles[k],cat)
+ assert.ok(tiles[k].every(row=>row.length===tiles[k][0].length&&[...row].every(px=>px==='.'||ink[px])),cat)
+ const drawing=sprite(k)
+ const purchase={type:'Expense',cat,w:'Cash',date:today(),note:'',a:1000,to:''}
+ db.tx=[purchase]
+ db.limits={[cat]:5000}
+ assert.ok(ledgerFeed().includes(drawing),cat)
+ assert.ok(activity().includes(drawing),cat)
+ assert.ok(planner().includes(drawing),cat)
+ assert.ok(categoryPicker(cat).includes(drawing),cat)
+}
+for(const term of ['meds','medicine','gamot','botika']){
+ assert.equal(categoryIcon(parse('150 '+term+' cash').cat),'health')
+}
+assert.equal(categoryIcon(parse('120 other cash').cat),'other')
+assert.ok(transactions([{type:'Debt payment',date:today(),a:500,w:'Cash',to:'SPayLater'}]).includes(sprite('shopee')))
+assert.equal(categoryIcon('Unknown'),'other')
+console.log('All 10 category icons, medicine quick entries, Other and repayment icons passed.')
+`,ctx)
