@@ -39,7 +39,7 @@ async function api(input,options){
 function device(localStorage=storage(),WebSocket){
  const els={},events={},tasks=new Map();let counter=0;
  function el(id){return els[id]??={id,dataset:{},style:{},value:'',setAttribute(){},addEventListener(){},
-  showModal(){this.open=true},close(){this.open=false},querySelector(){return el('button')},scrollIntoView(){}}}
+  showModal(){this.open=true},close(){this.open=false},querySelectorAll(){return []},querySelector(){return el('button')},scrollIntoView(){}}}
  const document={hidden:false,addEventListener(){},querySelectorAll:()=>[],
   getElementById(id){if(id==='syncSheet'&&!el('dialog').innerHTML?.includes('syncSheet'))return null;return el(id)}};
  const c=vm.createContext({console,document,localStorage,sessionStorage:storage(),navigator:{onLine:true},
@@ -348,6 +348,38 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();
+ await weeklyIncomeChecks();await studyChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
+async function studyChecks(){
+ const d=device(),{js,el,submit}=d;
+ js("demo=false;db=blank();db.open[0]=12345;page=5;render()");
+ assert.match(el('app').innerHTML,/Spaced review/);
+ const plan={from:'2027-01-04',exam:'2027-01-08',hours:4,saturday:0};
+ const pace=(rows,now,p=plan)=>js('studyProgress('+JSON.stringify(rows)+','+JSON.stringify(p)+',"'+now+'")');
+ const a=pace([],'2027-01-05');
+ assert.equal(a.target,80);assert.equal(a.gap,60);assert.equal(a.daysLeft,3);
+ const row={date:'2027-01-05',min:25,subject:'Surgery',done:true};
+ const b=pace([row,{...row,done:false}],'2027-01-05');
+ assert.equal(b.need,55);assert.equal(b.coverage,1);assert.equal(b.logged,25);
+ assert.equal(pace([],'2027-01-08').target,0);
+ assert.equal(pace([],'2027-01-02',{...plan,from:'2027-01-01'}).target,0);
+ js('studySettings()');
+ for(const [k,v] of Object.entries({studyFrom:js('shift(today(),-4)'),examDay:js('shift(today(),10)'),studyHours:'20',studySat:'0'}))el(k).value=v;
+ await submit();assert.equal(js('db.studyPlan.hours'),20);
+ js('studyTool=3;studyBlock(true)');
+ for(const [k,v] of Object.entries({rs:'OB-GYN',rt:'Preeclampsia',rd:js('today()'),rstatus:'Completed',rmin:'10',rc:'4',rq:'10',rn:'',rm:'Catch-up'}))el(k).value=v;
+ await submit();
+ assert(js('valid(db)'));assert.equal(js('db.reviews.length'),1);
+ assert.equal(js('topicQueue(db.reviews,today())[0].due'),js('shift(today(),1)'));
+ js("db.reviews.unshift({...db.reviews[0],date:shift(today(),-2),correct:10})");
+ assert.equal(js('topicQueue(db.reviews,today())[0].level'),0);
+ js('db.reviews[1].correct=9');
+ assert.equal(js('topicQueue(db.reviews,today())[0].due'),js('shift(today(),3)'));
+ js("db.reviews.push({...db.reviews[0],date:shift(today(),-2),done:false,topic:'Missed'}); spreadMissed()");
+ assert(js('db.reviews[2].date<today()'));await submit();
+ assert(js('db.reviews[2].date>today()&&day(db.reviews[2].date)!==6'));
+ const reload=device(d.localStorage);
+ assert(reload.js('valid(db)&&db.studyPlan.hours===20&&db.open[0]===12345&&db.reviews.length===3'));
+ console.log('Compre pacing, school Saturdays, recall intervals, missed sessions, plan persistence and wallet preservation passed.');
+}

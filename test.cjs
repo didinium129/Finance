@@ -4,7 +4,7 @@ const vm = require('node:vm')
 const assert = require('node:assert/strict')
 const file = fs.existsSync('app.js') ? 'app.js' : 'dist/app.js'
 const ctx = vm.createContext({
-  document: {getElementById: () => ({}), querySelectorAll: () => []},
+  document: {getElementById: () => ({querySelector(){return null},querySelectorAll(){return []}}), querySelectorAll: () => []},
   window: {addEventListener() {}},
   localStorage: {getItem() {}},
   assert, console, URLSearchParams
