@@ -3,18 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ipon · Personal money tracker</title>
+<title>Ganap · Personal tracker</title>
 <meta name="theme-color" content="#fff6e3">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Ipon">
+<meta name="apple-mobile-web-app-title" content="Ganap">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="style.css?v=13">
 <link rel="apple-touch-icon" href="ipon.png">
 <link rel="icon" href="ipon.png">
-</head>
+<style>
+nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:1190px) and (min-width:901px){#stamp{display:none}nav button{padding:4px;gap:3px;font-size:13px}}
+@media(max-width:400px){nav button{font-size:11px}nav .add{width:44px}}
+.mvweek{display:grid;grid-template-columns:24px repeat(7,1fr) 24px;gap:2px}
+.mvweek button{display:grid;justify-items:center;gap:3px;padding:7px 0;border-radius:6px;font-size:12px}
+.mvweek b,.mvweek button[aria-label]{font-size:18px}
+.mvweek small{font-size:14px;color:var(--green)}
+.mvweek [aria-pressed=true]{background:#ffdc98;box-shadow:inset 0 0 0 2px #914619}
+.mvstep,.mvpick{justify-content:flex-start;text-align:left;min-height:44px;overflow-wrap:anywhere}
+.mvstep{background:var(--soft);border-radius:6px;padding:10px}
+.tick{background:#e0edc7;color:#38532c}
+.mvpick .sprite{width:27px;flex:none}
+#mvsteps{font:inherit;width:100%;padding:9px;color:inherit;border:2px solid var(--edge);border-radius:6px;background:#fffaf0}
+#app h3{overflow-wrap:anywhere}
+</style></head>
 <body>
 <header><div class="wrap topline">
-<button class="brand" id="logo" aria-label="Ipon home" onclick="go(0)"></button>
+<button class="brand" id="logo" aria-label="Ganap home" onclick="go(0)"></button>
 <nav id="nav" aria-label="Main"></nav>
 <div id="stamp"></div>
 <div class="tools">
@@ -27,6 +42,6 @@
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 <script src="pixels.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 <script src="sync.js?v=9"></script>
 </body></html>
