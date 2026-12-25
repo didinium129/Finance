@@ -148,6 +148,57 @@ async function liveChecks(){
  console.log('Realtime insert, bidirectional updates, owner filter, duplicate events, draft protection, heartbeat, reconnect and sign-out passed.');
 }
 
+async function weeklyResetChecks(){
+ remote=null;
+ const phone=device(),mac=device();
+ phone.js("demo=false;commit({...blank(),week:300000,open:[900000,0,0,0,0],limits:{Food:100000},tx:[{date:today(),type:'Expense',a:35000,w:'Cash',note:'Lunch',cat:'Food',to:''}]},'start')");
+ await phone.login(true);await phone.click("choose('push')");
+ await mac.login(false);await mac.click("choose('pull')");
+ for(const d of [phone,mac])d.js('dlg.close()');
+ const original=phone.js('JSON.stringify(db)'),wallet=phone.js('calc().total');
+ assert.match(phone.js('weekly()'),/aria-label="Reset weekly spending"/);
+ assert.match(phone.js('planner()'),/aria-label="Reset weekly spending"/);
+ assert.doesNotMatch(phone.js('weekOffset=-1;weekly()'),/resetWeek\(/);
+ phone.js('weekOffset=0; hide=true; resetWeek()');
+ assert.doesNotMatch(phone.el('dialog').innerHTML,/₱|3,000/);
+ phone.js('dlg.close();hide=false');
+ assert.equal(phone.js('JSON.stringify(db)'),original);
+ phone.js('resetWeek()');assert.match(phone.el('dialog').innerHTML,/₱3,000 left/);
+ assert.equal(phone.js('stats().left'),265000);
+ await phone.submit();
+ assert.equal(phone.js('stats().used'),0);
+ assert.equal(phone.js('stats().left'),300000);
+ assert.equal(phone.js('stats().guide===Math.floor(300000/stats().remaining)'),true);
+ assert.equal(phone.js('calc().total'),wallet);
+ assert.equal(phone.js('spent(start(),today(),"Food")'),35000);
+ assert.equal(phone.js('JSON.stringify(db.tx)'),JSON.stringify(JSON.parse(original).tx));
+ assert.match(phone.js('weekly()'),/₱350 spent/);
+ assert.match(phone.js('weekly()'),/₱0 since reset/);
+ assert.ok(phone.js('valid(clone())'));
+ assert.ok(!phone.js('valid({...db,weekReset:{cycle:-5,date:today()}})'));
+ await mac.fire('tick');assert.equal(mac.js('stats().left'),300000);
+ phone.js('undoChange()');await phone.flush();
+ assert.equal(phone.js('JSON.stringify(db)'),original);
+ phone.js('resetWeek()');await phone.submit();
+ async function purchase(amount,index=-1){
+  phone.js("entry({a:5000},"+index+")");
+  for(const [id,v] of Object.entries({type:'Expense',a:String(amount),date:phone.js('today()'),w:'Cash',cat:'Food',to:'',memo:'Lunch'}))phone.el(id).value=v;
+  await phone.submit();
+ }
+ await purchase(50);assert.equal(phone.js('stats().left'),295000);
+ await purchase(400,1);assert.equal(phone.js('stats().left'),295000);
+ await purchase(80,1);assert.equal(phone.js('stats().left'),292000);
+ assert.equal(phone.js('spent(today())'),48000);
+ phone.js('resetWeek()');await phone.submit();
+ await purchase(30);assert.equal(phone.js('stats().left'),297000);
+ assert.equal(phone.js('spent(today())'),51000);
+ assert.equal(device(phone.localStorage).js('stats().left'),297000);
+ await mac.fire('tick');assert.equal(mac.js('stats().left'),297000);
+ assert.equal(mac.js("db.weekReset.date=shift(start(),-1);stats().used"),51000);
+ assert.doesNotMatch(mac.js("db.week=0;weekly()+planner()"),/resetWeek\(/);
+ console.log('Weekly restart, history, privacy, Undo, repeat resets, same-day edits, reload, rollover and sync passed.');
+}
+
 (async()=>{
  const a=device(),b=device();
  a.js("demo=false;commit({...blank(),open:[100000,0,0,0,0]},'start')");
@@ -184,5 +235,6 @@ async function liveChecks(){
  remote=null;const empty=device();await empty.login(false);assert.equal(writes,count);assert.equal(empty.state(),'choose');
  console.log('Two-device setup, authentication, sync, offline recovery, conflicts, backups, open forms, refresh, sign-out and demo safety passed.')
  await liveChecks();
+ await weeklyResetChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 

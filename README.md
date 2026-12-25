@@ -37,6 +37,8 @@ Entries use local storage in the current browser. Sync is opt-in. It uses one le
 
 ## Phone controls
 
+- Tap **↻** next to the amount left under **This week**, or beside **Weekly** in the Planner. Confirm **Reset counter** to restart the current weekly allowance. Tap **Undo** right away to reverse it. The weekly limit and regular reset day stay the same. The chart, history, balances, daily and category totals still include earlier purchases. The daily suggestion uses the refreshed weekly amount.
+
 - Tap a wallet for a preselected payment method. Use the center **Add** button to choose a transaction type, amount and wallet.
 - Tap the pencil next to Quick Entry for recent expenses you can repeat. Check the details before saving.
 - Swipe the weekly chart sideways or use its buttons to change weeks. Tap a bar for a daily total, then **View day** for the entries. Tap the date in the header to browse a full month.

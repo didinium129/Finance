@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), app=$('app'),dlg=$('dialog');
 const icons={
+reset:'M20 5v6h-6 M19.8 10A8 8 0 1 0 19 16',
 Overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
 Activity:'M3 7h18v14H3z M7 7V3h10v4 M7 12h10M7 16h6',
 Wallets:'M21 10V7H5a2 2 0 0 1 0-4h13v4 M3 5v14a2 2 0 0 0 2 2h16v-5 M22 10h-6a3 3 0 0 0 0 6h6z M16 13h.2',
@@ -63,10 +64,19 @@ function calc(d=db){
  return {bal,total,owed,cardDeduction,reserved,saved,available};
 }
 const spent=(from,to=from,cat)=>sum(db.tx,t=>t.type==='Expense'&&t.date>=from&&t.date<=to&&(!cat||cat===t.cat)?t.a:0);
+// A manual restart affects only this week's allowance. Expenses keep their
+// original amounts and dates, including earlier purchases on the reset day.
+function weeklyUsage(s,now,reset){
+ if(!reset)return spent(s,now);
+ return sum(db.tx,t=>t.type==='Expense'&&t.date<=now&&
+  (t.date>reset.date||(t.date===reset.date&&t.weekCycle===reset.cycle))?t.a:0);
+}
 function stats(){
- const s=start(),now=today(),used=spent(s,now),remaining=7-((day(now)-db.start+7)%7),left=db.week?db.week-used:null;
+ const now=today(),s=start(now);
+ const reset=db.weekReset?.date>=s&&db.weekReset.date<=now?db.weekReset:null;
+ const used=weeklyUsage(s,now,reset),remaining=7-((day(now)-db.start+7)%7),left=db.week?db.week-used:null;
  const a=calc().available,guide=Math.max(0,Math.min(Math.floor(Math.min(a,left??a)/remaining),db.daily?db.daily-spent(now):Infinity));
- return {s,now,used,remaining,left,guide};
+ return {s,now,used,remaining,left,guide,reset};
 }
 function toast(msg,canUndo=false){
  clearTimeout(timer);$('toast').innerHTML=esc(msg)+(canUndo?'<button onclick="undoChange()">Undo</button>':'');$('toast').style.display='block';timer=setTimeout(clearToast,6500);
@@ -114,14 +124,33 @@ function calendar(){
   ${detail('Total spent',money(spent(month,dates[count-1])))}
   <p>Marked days have expenses. Tap any date to view its entries.</p>`);
 }
+function resetIcon(){
+ return `<button type="button" class="icon resetWeek" title="Reset weekly spending" aria-label="Reset weekly spending" onclick="resetWeek()">${icon('reset')}</button>`;
+}
+function resetWeek(){
+ const {used,now,s}=stats();
+ if(!db.week)return;
+ if(!used)return toast('Your weekly budget is already full');
+ modal('Reset weekly spending?',
+  note(`Start again with <b>${money(0)} spent</b> and <b>${money(db.week)} left</b> until ${pretty(shift(s,7))}.`)+
+  '<p>Your purchases, balances, daily limit and category totals stay the same.</p>',
+  'Reset counter',()=>{
+   if(today()!==now)return error('The date changed. Reopen the weekly budget to try again.');
+   const d=clone();
+   d.weekReset={date:now,cycle:(d.weekReset?.cycle||0)+1};
+   const draft=$('quick')?.value;
+   if(commit(d,'Weekly counter reset')&&draft&&$('quick'))$('quick').value=draft;
+  },btn('Cancel','dlg.close()','outline'));
+}
 function weekly(){
- const {s,now}=stats(),first=shift(s,7*weekOffset);
+ const {s,now,used:currentUsed,reset:currentReset}=stats(),first=shift(s,7*weekOffset);
  const dates=days.map((_,i)=>shift(first,i));
  const values=dates.map(d=>spent(d)),peak=Math.max(1,...values);
- const used=sum(values),left=db.week-used;
+ const reset=!weekOffset&&db.week&&currentReset;
+ const used=reset?currentUsed:sum(values),left=db.week-used;
  const picked=dates.includes(selectedDay)?selectedDay:null;
  const summary=picked?btn(`<span>${pretty(picked)} · ${money(spent(picked))} spent</span><b>View day</b>`,`dayView('${picked}')`,'daydetail'):
- `<div class="spread subtotal"><span>${money(used)} spent</span>${db.week?`<b class="${left<0?'red':'green'}">${money(Math.abs(left))} ${left<0?'over':'left'}</b>`:'<span class="muted">No limit</span>'}</div>`;
+ `<div class="spread subtotal"><span>${money(used)} ${reset?'since reset':'spent'}</span>${db.week?`<span class="weeklyLeft"><b class="${left<0?'red':'green'}">${money(Math.abs(left))} ${left<0?'over':'left'}</b>${weekOffset?'':resetIcon()}</span>`:'<span class="muted">No limit</span>'}</div>`;
  return `<div class="spread charthead">
  <button class="period" onclick="calendar()">${sprite('calendar')} ${weekOffset===0?'This week':range(first)}</button>
  <div class="switchweek"><button aria-label="Previous week" onclick="moveWeek(-1)">‹</button>
@@ -262,11 +291,14 @@ function meter(label,a,b,act,goal=false,caption=''){
  const over=a>b&&!goal;return `<button class="budget" onclick="${act}"><span class="spread"><span>${esc(label)}</span><small class="${over?'red':''}">${money(a)} / ${money(b)}</small></span><div class="bar"><div style="width:${Math.min(100,100*a/b)}%;background:${over?'#bd4625':goal?'#738353':'#d48242'}"></div></div>${caption?'<small class="pace">'+esc(caption)+'</small>':''}</button>`;
 }
 function planner(){
- let {s,now,used}=stats();return `<div class="grid"><div class="col">
+ const {s,now,used,reset}=stats();
+ const caption=reset?'Since reset · '+pretty(reset.date):'';
+ const weeklyMeter=db.week?'<div class="weeklyLimit">'+meter('Weekly',used,db.week,'budgets()',false,caption)+resetIcon()+'</div>':'';
+ return `<div class="grid"><div class="col">
  ${box('Savings goals',goalList(),btn('+ New goal','goal()'))}
  ${box('Planned expenses',db.plans.map((p,i)=>item('calendar',p.name,dueText(p.date),money(p.a),'plan('+i+')',p.date<now?'red':'')).join('')||empty('Reserve money for upcoming expenses.'),btn('+ New plan','plan()'))}
  ${debts()}
- </div>${box('Spending limits',`<p>${range(s)} · Resets on ${days[db.start]}</p>`+((db.week?meter('Weekly',used,db.week,'budgets()'):'')+(db.daily?meter('Today',spent(now),db.daily,'budgets()'):'')+cats.filter(k=>db.limits[k]).map(k=>meter(k,spent(s,now,k),db.limits[k],'budgets()')).join('')||empty('Add a daily, weekly or category limit.'))+'<p class="note group">Category limits apply to the week. All limits are optional and never block a transaction.</p>',btn('Edit limits','budgets()'))}</div>`;
+ </div>${box('Spending limits',`<p>${range(s)} · Resets on ${days[db.start]}</p>`+(weeklyMeter+(db.daily?meter('Today',spent(now),db.daily,'budgets()'):'')+cats.filter(k=>db.limits[k]).map(k=>meter(k,spent(s,now,k),db.limits[k],'budgets()')).join('')||empty('Add a daily, weekly or category limit.'))+'<p class="note group">Category limits apply to the week. All limits are optional and never block a transaction.</p>',btn('Edit limits','budgets()'))}</div>`;
 }
 
 function toggleAmounts(){
@@ -438,6 +470,9 @@ function entry(t={},i=-1,pi=-1){
  i>=0?'Save changes':'Save transaction',()=>{
  const d=clone(),x={type:val('type'),a:amount('a'),w:val('w'),to:$('to')?val('to'):'',cat:$('cat')?val('cat'):'',date:val('date'),note:val('memo')};
  if(x.w===x.to)return error('Choose two different wallets.');
+ // Keep edited purchases in their original cycle. Repeats are new entries.
+ if(i>=0&&d.tx[i].weekCycle)x.weekCycle=d.tx[i].weekCycle;
+ if(i<0&&d.weekReset?.date===x.date)x.weekCycle=d.weekReset.cycle;
  if(i>=0)d.tx.splice(i,1);
  if(pi>=0)d.plans.splice(pi,1);
  if(cash.includes(x.w))d.last=x.w;
@@ -489,11 +524,12 @@ function backup(data=db,prefix='ipon-'){
 }
 function valid(d){
  const n=x=>Number.isSafeInteger(x)&&x>=0&&x<=99999999900,txt=x=>typeof x==='string'&&x.length<=150,dt=x=>txt(x)&&/^\d{4}-\d\d-\d\d$/.test(x)&&shift(x,0)===x;
- return d.v===1&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
+ const cycle=x=>Number.isSafeInteger(x)&&x>0;
+ return d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
  d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name)&&(g.by===undefined||validGoalDate(g.by)))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&
- d.tx.every(t=>n(t.a)&&t.a&&txt(t.note)&&dt(t.date)&&t.date<=today()&&types.includes(t.type)&&
+ d.tx.every(t=>(t.weekCycle===undefined||cycle(t.weekCycle))&&n(t.a)&&t.a&&txt(t.note)&&dt(t.date)&&t.date<=today()&&types.includes(t.type)&&
  (t.type==='Expense'?all.includes(t.w)&&cats.includes(t.cat)&&!t.to:cash.includes(t.w)&&(t.type==='Income'?sources.includes(t.cat)&&!t.to:!t.cat&&t.w!==t.to&&(t.type==='Transfer'?cash:credit).includes(t.to))))&&calc(d).bal.every(x=>x>=0)
 }
 async function restore(input){

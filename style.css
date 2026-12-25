@@ -140,6 +140,14 @@ main.wrap{padding-block:20px 60px}
 .chart button i[style*="height:4px"]{background:#e9d4af;border-color:#cfad7e;box-shadow:none}
 .daydetail,.subtotal{width:100%;min-height:44px;font-size:.94rem;font-weight:500;gap:4px;flex-wrap:wrap;justify-content:space-between}
 .daydetail b{color:var(--rust)}
+.weeklyLeft,.weeklyLimit{display:flex;align-items:center;gap:3px}
+.weeklyLeft{margin-left:auto}
+.weeklyLimit{margin-top:14px;gap:8px}
+.weeklyLimit .budget{margin:0;min-width:0;flex:1}
+.resetWeek{color:var(--rust);margin-right:-6px}
+.resetWeek svg{width:19px;height:19px;stroke-width:2.2}
+.resetWeek:active{background:var(--soft)}
+@media(hover:hover){.resetWeek:hover{background:var(--soft)}}
 .feed{grid-area:feed}.goals{grid-area:goals}
 .tabs{gap:14px}
 .tabs button{min-height:44px;font:700 1.08rem var(--mono);letter-spacing:-.045em;color:#876b53;border-bottom:3px solid transparent}
