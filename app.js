@@ -465,12 +465,19 @@ function toggleAmounts(){
 function render(){moveDate??=today();
  shownDate=today();
  const navitem=i=>`<button aria-current="${i===page?'page':'false'}" onclick="go(${i})">${sprite(['home','book','cash','calendar','lift','pencil'][i])}<span>${i?pages[i]:'Home'}</span></button>`;
- $('nav').innerHTML=navitem(0)+navitem(1)+btn(icon('plus')+'<span>Add</span>','entry()','add')+navitem(2)+navitem(3)+navitem(4)+navitem(5);
- const bar=$('nav'),active=bar.querySelector?.('[aria-current="page"]');
- if(active && bar.scrollWidth>bar.clientWidth){
- const left=active.offsetLeft-bar.scrollLeft;
- if(left<0||left+active.offsetWidth>bar.clientWidth)bar.scrollLeft=active.offsetLeft-(bar.clientWidth-active.offsetWidth)/2;
+ const bar=$('nav');
+ if(!bar.querySelector('.navside')){
+  bar.innerHTML='<div class="navside">'+navitem(0)+navitem(1)+navitem(2)+'</div>'+btn(icon('plus')+'<span>Add</span>','entry()','add')+'<div class="navside">'+navitem(3)+navitem(4)+navitem(5)+'</div>';
  }
+ bar.querySelectorAll('.navside button').forEach((button,i)=>{
+  button.setAttribute('aria-current',i===page?'page':'false');
+  if(i!==page)return;
+  const side=button.parentElement;
+  if(side.clientWidth && side.scrollWidth>side.clientWidth){
+   const left=button.offsetLeft-side.scrollLeft;
+   if(left<0||left+button.offsetWidth>side.clientWidth)side.scrollLeft=button.offsetLeft-(side.clientWidth-button.offsetWidth)/2;
+  }
+ });
  $('privacy').innerHTML=icon(hide?'hide':'eye');
  $('privacy').setAttribute?.('aria-label',hide?'Show amounts':'Hide amounts');
  $('stamp').innerHTML=`<button onclick="calendar()" aria-label="Open calendar">${pretty(today(),{weekday:'short',month:'short',day:'numeric'})}</button>`;
