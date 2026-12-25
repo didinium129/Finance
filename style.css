@@ -401,3 +401,37 @@ dialog .head{touch-action:none}
 .paceCard summary{min-height:44px;line-height:44px;cursor:pointer;color:var(--rust);font-size:.93rem;font-weight:700}
 #editor .extraStudy{display:flex;gap:10px;align-items:center;font-size:.93rem;line-height:1.4}
 #editor .extraStudy input{width:22px;height:22px;min-height:22px;flex:none;accent-color:var(--green)}
+
+/* Pomodoro orchard */
+#focusSlot{min-width:0;scroll-margin-top:10px}
+.focusPanel{display:grid;gap:10px;padding-top:6px}
+.focusPanel .soundToggle{min-height:44px;color:var(--rust);padding-inline:7px;border-radius:6px;font-size:.86rem}
+.orchardFrame{position:relative;isolation:isolate;overflow:hidden;border-radius:6px;background:linear-gradient(#ffd18d,#fff2c6 62%,#ffdb98)}
+.orchardFrame.rest{background:linear-gradient(#b4d9d1,#fff3c8)}
+.orchardFrame svg.orchard{display:block;width:100%;height:auto}
+.timeFace{position:absolute;inset:0 22% 13%;display:grid;place-content:center;text-align:center;gap:1px;font:700 .9rem var(--mono)}
+.timeFace b{font-size:.82rem;letter-spacing:.04em;text-transform:uppercase;color:#7e401e}
+.timeFace strong{font-size:clamp(2.2rem,10vw,3.65rem);line-height:1.06;letter-spacing:-.055em;text-shadow:0 2px #fff3ce}
+.timeFace small{font:bold .79rem var(--mono);color:#6e4025;margin:0}
+#app #focusFill{height:6px;margin-top:-7px}
+.focusPick,.focusFacts,.focusPlanned,.focusActions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.focusPick{font-size:.91rem}
+.focusPick b,.focusTopic{overflow-wrap:anywhere}
+.focusPick span{color:var(--rust);font-weight:bold;flex:none}
+.focusActions button{flex:1;padding-inline:6px}
+.focusFacts{font:700 .81rem var(--mono);color:#705136;letter-spacing:-.035em;padding-top:9px;border-top:1px dashed #d3ad7e;flex-wrap:wrap}
+.focusPlanned .outline{min-height:44px;padding:6px 10px}
+.focusAllowance{display:grid;gap:6px}
+.focusPresets{padding:0;border:0;margin:0;min-width:0}
+.focusPresets legend{font-weight:bold;margin-bottom:6px}
+.focusPresets label{display:flex;gap:12px;align-items:center;min-height:58px;padding:6px 10px;border-radius:6px}
+.focusPresets label:has(input:checked){background:#ffe4b5}
+#editor .focusPresets input{accent-color:var(--rust);width:20px;height:20px;min-height:20px;margin:0;flex:none}
+.focusPresets small{margin-top:0}
+#focusMini{position:fixed;right:14px;bottom:18px;z-index:9;min-height:44px;font:700 .87rem var(--mono);background:#56351f;color:#fff6d7;border-radius:8px;padding:9px 12px;box-shadow:0 2px 0 var(--edge)}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){#focusMini{bottom:calc(84px + var(--safe))}}
+@media(max-width:375px){.focusPick{font-size:.83rem}.focusFacts{font-size:.72rem;gap:4px}.timeFace b,.timeFace small{font-size:.7rem}}
+@media(prefers-reduced-motion:no-preference){
+ .leafFall{animation:leafDrift 6s steps(18) infinite}
+ @keyframes leafDrift{0%{opacity:0}10%,80%{opacity:1}45%{transform:translate(-4px,12px)}100%{transform:translate(3px,27px);opacity:0}}
+}

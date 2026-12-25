@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ganap">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 <link rel="apple-touch-icon" href="ipon.png">
 <link rel="icon" href="ipon.png">
 <style>
@@ -49,10 +49,12 @@
 <button class="icon" id="settings" aria-label="Settings" onclick="showSettings()"></button>
 </div>
 </div></header>
+<button id="focusMini" hidden onclick="Pomodoro.show()" aria-label="Return to Pomodoro"></button>
 <main class="wrap" id="app"></main>
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 <script src="pixels.js?v=13"></script>
-<script src="app.js?v=20"></script>
+<script src="focus.js?v=21"></script>
+<script src="app.js?v=21"></script>
 <script src="sync.js?v=10"></script>
 </body></html>
