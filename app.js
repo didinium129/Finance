@@ -101,20 +101,28 @@ const didactics={
  '01-28':'VAWC','01-29':'OSCE','01-31':'Shifting exam'
 };
 const dutyTypes={
- D:['Duty',60,'Short review outside duty'],A:['AM duty',45,'Evening recall after duty'],
- P:['PM duty',120,'Study before the night shift'],F:['Post-duty',120,'Rest first, then review'],
- N:['Post-night',45,'Sleep first, then light Anki'],O:['OC / OPD',180,'Read after 4 pm'],
- R:['Rest',0,'No target today'],H:['Half day',240,'Split into two blocks'],W:['Free day',360,'Split across the day']
+ D:['Duty',120,'Short review outside duty'],A:['AM duty',120,'Evening review after duty'],
+ P:['PM duty',180,'Study before the night shift'],F:['Post-AM',300,'Rest first, then split your sessions'],
+ N:['Post-PM',240,'Sleep first. Shorten the target if needed.'],O:['OC / OPD',240,'Study after 4 pm'],
+ R:['Rest',0,'No target today'],H:['Half day',300,'Split into two blocks'],W:['Free day',480,'Split across the day']
 };
-const planDefaults={from:rotationStart,exam:march,saturday:2,weekday:120,friday:240,weekend:360,changes:{}};
+const planDefaults={from:rotationStart,exam:march,saturday:3,weekday:240,friday:300,weekend:480,changes:{},extra:true};
 let previewRoster='',studyPane=0;
 function planForStudy(){
  const saved=db.studyPlan||{};
  const p={...planDefaults,...saved};
- if(!saved.schedule && saved.exam==='2027-02-28')p.exam=march;
+ if(saved.schedule!==2 && saved.exam==='2027-02-28')p.exam=march;
  if(previewRoster)p.roster=previewRoster;
- // Replace the previous estimated goal only for the original default plan.
- if(!p.hours||(!saved.schedule&&saved.hours===270&&saved.from===rotationStart&&saved.exam==='2027-02-28'))p.hours=Math.max(1,Math.floor(studyCapacity(p)/60));
+ // Upgrade the previous defaults without touching date-specific overrides or study logs.
+ if(saved.schedule!==2){
+  Object.assign(p,{from:rotationStart,saturday:3,weekday:240,friday:300,weekend:480});
+  if(p.exam<=p.from||studyDays(p.from,p.exam)>730)p.exam=march;
+ }
+ if(saved.schedule!==2||!p.hours||(previewRoster&&previewRoster!==saved.roster)){
+  const minutes=Math.max(60,studyCapacity(p));
+  p.hours=Math.floor(minutes/60);
+  p.goalMinutesExtra=minutes%60;
+ }
  return p;
 }
 function studyDay(p,d){
@@ -124,7 +132,7 @@ function studyDay(p,d){
  if(ob){
   kind=p.roster?.[i]||['F','O','D'][i%3];
   [label,min,hint]=dutyTypes[kind];
-  if(dow===6)min=Math.min(min,p.saturday*60);
+  if(dow===6){min=Math.min(min,p.saturday*60);label+=' · school review'}
   if(event==='OR day')min=Math.min(min,60);
   if(['Midterm','OSCE','Shifting exam'].includes(event))min=Math.min(min,30);
  }else if(d>='2027-02-01'&&d<march){
@@ -149,25 +157,28 @@ function studyCapacity(p,from=p.from){
 }
 function studySettings(){
  const p=planForStudy();
- const minutes=(label,k)=>input(label,k,p[k],'type="number" min="0" max="720" required');
+ const hours=(label,k)=>input(label,k,p[k]/60,'type="number" min="0" max="12" step="0.25" required');
  modal('Exam plan',(demo?note('Sample mode. Use the browser with your saved data to keep this plan.'):'')+(previewRoster?note('Projected OB-GYN shifts loaded. Check them in Week.'):'')+
  input('First study day','studyFrom',p.from,'type="date" min="1900-01-01" max="2199-12-31" required')+
  input('Exam date','examDay',p.exam,'type="date" min="1900-01-01" max="2199-12-31" required')+
- '<div class="row">'+input('Goal in hours','studyHours',p.hours,'type="number" min="1" max="9999" required')+
+ note('AM duty 2h · PM duty 3h · Post-AM 5h · Post-PM 4h · OC / OPD 4h. OR days stay at 1h and OB exam days at 30m.')+
+ '<div class="row">'+input('Goal in hours','studyHours',+(goalMinutes(p)/60).toFixed(3),'type="number" min="1" max="9999" step="any" required')+
  input('OB Sat cap (h)','studySat',p.saturday,'type="number" min="0" max="12" required')+'</div>'+
- '<h3>February 2027 · minutes per day</h3><div class="row">'+minutes('Mon–Thu','weekday')+minutes('Friday','friday')+minutes('Sat & Sun','weekend')+'</div>'+
+ '<h3>February 2027 · hours per day</h3><div class="row">'+hours('Mon–Thu','weekday')+hours('Friday','friday')+hours('Sat & Sun','weekend')+'</div>'+
+ '<label class="extraStudy"><input id="studyExtra" type="checkbox" '+(p.extra!==false?'checked':'')+'> Suggest up to 30 extra minutes on OC / OPD days and February weekdays when behind</label>'+
  note('Set 0 for a day off. Change individual shifts in Week. Exam day stays free.'),
  'Save plan',()=>{
-  const next={...p,schedule:1,from:val('studyFrom'),exam:val('examDay'),hours:+val('studyHours'),saturday:+val('studySat')};
-  for(const k of ['weekday','friday','weekend'])if(val(k)!=='')next[k]=+val(k);
-  if(!(next.from<next.exam&&studyDays(next.from,next.exam)<=730&&next.hours<=24*studyDays(next.from,next.exam)))return error('Choose a study period up to two years long with enough hours for your goal.');
+  const total=Math.round(+val('studyHours')*60);
+  const next={...p,schedule:2,from:val('studyFrom'),exam:val('examDay'),hours:Math.floor(total/60),goalMinutesExtra:total%60,saturday:+val('studySat'),extra:$('studyExtra').checked!==false};
+  for(const k of ['weekday','friday','weekend'])if(val(k)!=='')next[k]=Math.round(60*val(k));
+  if(!(next.from<next.exam&&studyDays(next.from,next.exam)<=730&&total<=1440*studyDays(next.from,next.exam)))return error('Choose a study period up to two years long with enough hours for your goal.');
   const d=clone();d.studyPlan=next;reviewAnchor='';if(commit(d,'Exam plan saved'))previewRoster='';
  });
 }
 // Fill one round at a time so longer free days can cover different subjects.
 function studyMix(d){
- const s=studyDay(planForStudy(),d);
- const total=Math.min(120,s.min-sum(db.reviews||[],x=>x.date===d?x.min:0));
+ const rows=db.reviews||[],t=studyProgress(rows,planForStudy(),today()).targets.get(d);
+ const total=Math.min(120,(t?.min||0)-sum(rows,x=>x.date===d?x.min:0));
  if(total<=0||d<today())return [];
  if(total<30)return [['Anki',total]];
  const reading=Math.round(total/2),anki=total<45?total-reading:Math.round(total/6);
@@ -202,7 +213,7 @@ function editStudyDay(dayKey){
  note('Default · '+base.label+' · '+studyTime(base.min)),
  'Save day',()=>{
  const kind=Object.keys(dutyTypes)[labels.indexOf(val('shiftKind'))]||'';
- const d=clone();d.studyPlan={...p,schedule:1,changes:{...p.changes,[dayKey]:{min:+val('dayMinutes'),kind}}};
+ const d=clone();d.studyPlan={...p,schedule:2,changes:{...p.changes,[dayKey]:{min:+val('dayMinutes'),kind}}};
  commit(d,'Study time updated');
  },mixButton(dayKey)+(s.change?btn('Restore default',"restoreDay('"+dayKey+"')",'outline'):''));
 }
@@ -211,15 +222,76 @@ function shiftMinutes(label,fallback){
  const v=Object.values(dutyTypes).find(t=>t[0]===label);
  $('dayMinutes').value=v?v[1]:fallback;
 }
+// Use integer minutes for all balances. Keep whole hours in the existing backup field.
+const goalMinutes=p=>p.hours*60+(p.goalMinutesExtra||0);
 function studyProgress(rows,p,now){
- const daysLeft=studyDays(now,p.exam),goal=p.hours*60;
+ const daysLeft=studyDays(now,p.exam),goal=goalMinutes(p);
  const done=rows.filter(x=>x.done&&x.date>=p.from&&x.date<p.exam&&x.date<=now);
  const logged=sum(done,x=>x.min),todayMin=sum(done,x=>x.date===now?x.min:0),left=Math.max(0,goal-logged);
- const weight=studyCapacity(p),available=studyCapacity(p,now),current=studyDay(p,now).min;
- const expected=weight?Math.round(goal*(weight-available)/weight):0;
- const target=available?Math.min(current,Math.ceil(Math.max(0,goal-logged+todayMin)*current/available)):0;
- return {daysLeft,goal,done,logged,left,todayMin,target,need:Math.max(0,target-todayMin),
-  gap:expected-(logged-todayMin),shortfall:Math.max(0,left-available+Math.min(current,todayMin)),available,coverage:new Set(done.map(x=>x.subject).filter(s=>s!=='Mixed subjects')).size};
+ const weight=studyCapacity(p),available=studyCapacity(p,now),past=weight-available;
+ // A smaller custom goal is apportioned by time available. Extra minutes are never
+ // counted as required on a past day, so missed hours cannot compound.
+ const cumulative=m=>weight?Math.round(m*Math.min(goal,weight)/weight):0;
+ const expected=cumulative(past),gap=expected-(logged-todayMin);
+ const targets=new Map();
+ let elapsed=past;
+ for(let d=now<p.from?p.from:now;d<p.exam;d=shift(d,1)){
+  const s=studyDay(p,d),base=cumulative(elapsed+s.min)-cumulative(elapsed);
+  elapsed+=s.min;
+  const flexible=!s.change&&s.min>0&&(
+   (s.ob&&s.kind==='O'&&day(d)!==6&&!['OR day','Midterm','OSCE','Shifting exam'].includes(s.event))||
+   (d>='2027-02-01'&&d<march&&day(d)>0&&day(d)<6));
+  const cap=s.min+(flexible&&p.extra!==false?30:0);
+  targets.set(d,{base,min:base,cap});
+ }
+ // Spread a difference over the next seven suitable days, using later days
+ // only when the first week cannot absorb it. Rest days always stay free.
+ const difference=goal-(logged-todayMin)-(cumulative(weight)-expected);
+ function distribute(days,difference){
+  let pending=Math.abs(difference);
+  const sign=Math.sign(difference);
+  const room=t=>sign>0?t.cap-t.min:t.min;
+  const candidates=days.filter(t=>room(t)>0);
+  for(let i=0;pending&&i<candidates.length;i+=7){
+   const group=candidates.slice(i,i+7).sort((a,b)=>room(a)-room(b));
+   for(let j=0;j<group.length&&pending;j++){
+    const change=Math.min(room(group[j]),Math.ceil(pending/(group.length-j)));
+    group[j].min+=sign*change;
+    pending-=change;
+   }
+  }
+ }
+ distribute([...targets.values()],difference);
+ const {base=0,min:target=0}=targets.get(now)||{};
+ // Credit same-day excess immediately without moving today's finish line.
+ if(todayMin>target){
+  const future=[...targets.values()].slice(1);
+  for(const t of future)t.min=t.base;
+  distribute(future,difference+base-todayMin);
+ }
+ const balance=logged-expected-base;
+ const shortfall=Math.max(0,left-sum([...targets.entries()],([d,t])=>Math.max(0,t.cap-(d===now?todayMin:0))));
+ return {daysLeft,goal,done,logged,left,todayMin,target,base,need:Math.max(0,target-todayMin),targets,
+  gap,expected,balance,shortfall,available,coverage:new Set(done.map(x=>x.subject).filter(s=>s!=='Mixed subjects')).size};
+}
+function balanceLabel(m){
+ return m===0?'On track':studyTime(Math.abs(m))+(m>0?' ahead':' behind');
+}
+function paceView(z,p,now){
+ const {gap,logged,expected,base,target,need,balance,shortfall,daysLeft,targets}=z;
+ const delta=target-base;
+ const ended=daysLeft<=0;
+ const past=ended?logged-z.goal:-gap;
+ const changes=[...targets].filter(([,t])=>t.min!==t.base);
+ const adjustment=changes.slice(0,7).map(([d,t])=>`<div class="studySubject"><span>${pretty(d,{weekday:'short',month:'short',day:'numeric'})}</span><b>${studyTime(t.base)} → ${studyTime(t.min)}</b></div>`).join('');
+ const explain=delta?studyTime(Math.abs(delta))+(delta>0?' added for catch-up':' off today’s target'):'';
+ return `<div class="paceCard">
+ <div class="spread"><b>${ended?'Final balance':'Through yesterday'}</b><strong>${balanceLabel(past)}</strong></div>
+ ${!ended&&now>=p.from?`<p>${studyTime(logged)} logged · ${studyTime(expected+base)} planned by tonight</p>
+ ${explain?'<p>'+explain+'</p>':''}
+ <p>${need?'At today’s target':'Including today'} · <b>${balanceLabel(balance+need)}</b></p>`:''}
+ ${!ended&&shortfall?'<p class="paceWarning">'+studyTime(shortfall)+' still won’t fit. Edit your goal or add time in Week.</p>':''}
+ ${!ended&&adjustment?'<details><summary>See adjusted days</summary>'+adjustment+'<p>Up to seven changes shown. Saved sessions stay in place.</p></details>':''}</div>`;
 }
 const studyTools=[
  ['Recall',25,0,'Close your notes. Write what you remember for 10 minutes, check gaps for 10, then explain the hardest point aloud for 5.'],
@@ -263,9 +335,9 @@ function logRecall(i){
 function spreadMissed(){
  const now=today(),p=planForStudy(),items=db.reviews||[];
  const missed=items.map((x,i)=>({...x,i})).filter(x=>!x.done&&x.date<now).sort((a,b)=>a.date.localeCompare(b.date));
- const slots=[];
+ const slots=[],targets=studyProgress(items,p,now).targets;
  for(let date=now<p.from?p.from:now;date<p.exam&&slots.length<7;date=shift(date,1)){
-  const cap=studyDay(p,date).min;
+  const cap=targets.get(date)?.min||0;
   if(cap)slots.push({date,cap,min:sum(items,x=>x.date===date?x.min:0),add:[]});
  }
  let moved=0;
@@ -288,12 +360,12 @@ function studyTabs(){
 }
 function studyDashboard(rows){
  const now=today(),p=planForStudy(),z=studyProgress(rows,p,now),s=studyDay(p,now);
- const {daysLeft,goal,logged,left,todayMin,target,need,gap,coverage}=z;
+ const {daysLeft,goal,logged,left,todayMin,target,need,coverage}=z;
  const missed=rows.filter(x=>!x.done&&x.date<now),queue=topicQueue(rows,now);
  const due=queue.filter(x=>x.due<=now),percent=Math.min(100,Math.floor(logged*100/goal));
  const planned=rows.filter(x=>!x.done&&x.date===now);
  const status=!left?'Goal reached':daysLeft<=0?'Plan ended':now<p.from?'Starts '+pretty(p.from):!z.available?'Adjust study days':!target?'Rest day':!need?'Today’s goal met':studyTime(need)+' left today';
- const pace=!left?'Keep revisiting your weak points.':daysLeft<=0?'Update the exam date to plan ahead.':z.shortfall?studyTime(z.shortfall)+' beyond your available time. Adjust your goal or add hours.':gap>0?studyTime(gap)+' behind at daybreak. Catch-up time is included.':gap<0?studyTime(-gap)+' ahead at daybreak.':'On pace';
+ const pace=paceView(z,p,now);
  const todayList=planned.map(x=>btn('<span>'+esc(x.topic)+'<small>'+esc(x.mode)+'</small></span><b>'+studyTime(x.min)+' ›</b>','studyEdit('+x.i+',false,true)','studyTask')).join('');
  const dueList=due.map(x=>btn('<span>'+esc(x.topic)+'<small>'+esc(x.subject)+' · '+(x.weak?'Retry misses':'Due '+pretty(x.due))+'</small></span><b>Log recall ›</b>','logRecall('+x.i+')','studyTask')).join('');
  const subjects=reviewSubjects.map(s=>{
@@ -303,19 +375,19 @@ function studyDashboard(rows){
  const hero=`<section class="panel col examHero">
  <div class="spread"><div class="examDate">${sprite('calendar')}<b>${daysLeft>0?daysLeft+' day'+(daysLeft===1?'':'s')+' left':daysLeft===0?'Exam day':'Exam passed'}</b></div>${btn(db.studyPlan?'Edit plan':'Set plan','studySettings()','outline')}</div>
  <p>Exam · ${pretty(p.exam,{month:'short',day:'numeric',year:'numeric'})}</p>
- <div class="spread"><strong>${studyTime(logged)} / ${p.hours}h</strong><b>${percent}%</b></div>
+ <div class="spread"><strong>${studyTime(logged)} / ${studyTime(goal)}</strong><b>${percent}%</b></div>
  <progress aria-label="Hours toward exam goal" value="${Math.min(goal,logged)}" max="${goal}"></progress></section>`;
  const materials=reviewModes.map(m=>{
   const minutes=sum(z.done,x=>x.mode===m?x.min:0);
   if(!minutes&&!['Anki','Reading','Lecture video'].includes(m))return '';
   return `<div><div class="spread"><b>${m}</b>${studyTime(minutes)}</div><progress aria-label="${m}" value="${minutes}" max="${logged||1}"></progress></div>`;
  }).join('');
- if(studyPane===2)return studyTabs()+`<div class="studyGrid"><div class="col">${hero}<section class="panel col"><h2>Study materials</h2>${materials}<p>${studyTime(left)} goal remaining · ${studyTime(Math.max(0,z.available-Math.min(s.min,todayMin)))} available</p><p>${pace}</p></section></div>
+ if(studyPane===2)return studyTabs()+`<div class="studyGrid"><div class="col">${hero}<section class="panel col"><h2>Study materials</h2>${materials}<p>${studyTime(left)} goal remaining · ${studyTime(Math.max(0,z.available-Math.min(s.min,todayMin)))} available</p>${pace}</section></div>
  <section class="panel col"><h2>Subjects · ${coverage}/12</h2><p>Completed time and question accuracy since ${pretty(p.from)}. Mixed sets don’t increase coverage.</p>${subjects}</section></div>`;
  return studyTabs()+`<div class="studyGrid"><div class="col">${hero}
  <section class="panel col studyToday"><div class="spread"><h2>${status}</h2>${btn('+ Log','studyBlock(true)')}</div>
  <progress aria-label="Today’s study time" value="${Math.min(target,todayMin)}" max="${target||1}"></progress>
- <p>${studyTime(todayMin)} logged${target?' of '+studyTime(target):''} · ${pace}</p>
+ <p>${studyTime(todayMin)} logged${target?' of '+studyTime(target):''}</p>${pace}
  ${now>=p.from&&now<p.exam?btn('<span>'+s.label+(s.change?'':s.ob?' · projected':'')+'<small>'+(s.min?s.hint:'No target today')+'</small></span><b>'+studyTime(s.min)+' ›</b>',"editStudyDay('"+now+"')",'studyTask'):''}
  ${s.event?'<p><b>OB-GYN · '+esc(s.event)+'</b></p>':''}
  ${missed.length&&daysLeft>0?btn('Spread '+missed.length+' missed · '+studyTime(sum(missed,x=>x.min)),'spreadMissed()','pale'):''}
@@ -326,16 +398,18 @@ function studyDashboard(rows){
  ${dueList||'<div class="note">'+(queue.length?'Next · '+pretty(queue[0].due)+' · '+esc(queue[0].topic):'Complete a session to start a review schedule.')+'</div>'}</section></div></div>`;
 }
 function dutyWeek(first,rows){
- const p=planForStudy();
+ const p=planForStudy(),z=studyProgress(rows,p,today());
  const list=Array.from({length:7},(_,i)=>{
   const d=shift(first,i),s=studyDay(p,d),booked=sum(rows,x=>x.date===d?x.min:0);
   if(d<p.from||d>p.exam)return '';
   const label=d===p.exam?'Exam day':d<p.from||d>p.exam?'Outside plan':s.label;
   const title=pretty(d,{weekday:'short',day:'numeric',month:'short'});
-  const inner=`<span>${title}<small>${label}${s.event?' · '+esc(s.event):''}</small></span><b>${booked?studyTime(booked)+' / ':''}${studyTime(s.min)}${d>=p.from&&d<p.exam?' ›':''}</b>`;
+  const t=z.targets.get(d),limit=t?.min??s.min;
+  const extra=t&&t.base!==limit?' · '+(limit>t.base?'+':'−')+studyTime(Math.abs(limit-t.base)):'';
+  const inner=`<span>${title}<small>${label}${s.event?' · '+esc(s.event):''}${extra}</small></span><b>${booked?studyTime(booked)+' / ':''}${studyTime(limit)}${d>=p.from&&d<p.exam?' ›':''}</b>`;
   return d>=p.from&&d<p.exam?btn(inner,"editStudyDay('"+d+"')",'studyTask'+(d===today()?' todayRow':'')):'<div class="studyTask">'+inner+'</div>';
  }).join('');
- return '<section class="panel"><div class="spread"><h2>Availability</h2>'+btn('Edit plan','studySettings()')+'</div><p>Booked / available time. Tap a day to edit or plan a round.</p>'+(list||note('Outside your exam plan.'))+
+ return '<section class="panel"><div class="spread"><h2>Availability</h2>'+btn('Edit plan','studySettings()')+'</div><p>Booked / target. Adjustments include your running balance. Tap a day to edit.</p>'+(list||note('Outside your exam plan.'))+
  (first<'2027-02-01'&&shift(first,6)>=rotationStart?'<p>OB-GYN shifts are projected. OR days and exams have lighter targets.</p>':'')+'</section>';
 }
 function studyView(){
@@ -968,11 +1042,11 @@ function valid(d){
  const p=d.studyPlan;
  if(p!==undefined){
   const capacity=m=>n(m)&&m<=720;
-  if(!p||['weekday','friday','weekend'].some(k=>p[k]!==undefined&&!capacity(p[k])))return false;
+  if(!p||(p.goalMinutesExtra!==undefined&&(!n(p.goalMinutesExtra)||p.goalMinutesExtra>59))||(p.extra!==undefined&&typeof p.extra!=='boolean')||['weekday','friday','weekend'].some(k=>p[k]!==undefined&&!capacity(p[k])))return false;
   if(p.roster!==undefined&&(typeof p.roster!=='string'||!/^[APFNO]{37}$/.test(p.roster)))return false;
   if(p.changes!==undefined&&(!p.changes||typeof p.changes!=='object'||Array.isArray(p.changes)||Object.entries(p.changes).some(([k,v])=>!dt(k)||!v||!capacity(v.min)||!(v.kind===''||Object.hasOwn(dutyTypes,v.kind)))))return false;
  }
- if(p!==undefined&&!(p&&dt(p.from)&&dt(p.exam)&&p.from<p.exam&&studyDays(p.from,p.exam)<=730&&cycle(p.hours)&&p.hours<=9999&&p.hours<=24*studyDays(p.from,p.exam)&&n(p.saturday)&&p.saturday<=12))return false;
+ if(p!==undefined&&!(p&&dt(p.from)&&dt(p.exam)&&p.from<p.exam&&studyDays(p.from,p.exam)<=730&&cycle(p.hours)&&p.hours<=9999&&goalMinutes(p)<=1440*studyDays(p.from,p.exam)&&n(p.saturday)&&p.saturday<=12))return false;
  return (d.reviews===undefined||(Array.isArray(d.reviews)&&d.reviews.every(x=>dt(x.date)&&txt(x.topic)&&txt(x.notes)&&reviewSubjects.includes(x.subject)&&reviewModes.includes(x.mode)&&cycle(x.min)&&typeof x.done==="boolean"&&n(x.correct)&&n(x.total)&&x.correct<=x.total)))&&(d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
