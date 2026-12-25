@@ -21,13 +21,58 @@ cloud:'M6 19H4v-2H2v-5h2v-2h3V6h2V4h6v2h2v4h3v2h2v5h-2v2H6Z',
 swap:'M3 8h18l-4-4M21 16H3l4 4'};
 const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[k]||icons.Activity}"/></svg>`;
 $('settings').innerHTML=icon('settings');
-$('logo').innerHTML=sprite('leaf')+pixelText('Ipon');
+Object.assign(glyphs,{G:[30,51,48,55,51,51,51,30],a:[0,0,30,3,31,51,51,31]});
+tiles.lift=['................','................','................','...XXX....XXX...','.XXXTX....XTX XX.'.replace(' ',''),'.XVXTX....XTXVX.','XXVXTXXXXXXTXVXX','XWVXTHHHHHHTXVWX','XXVXTXXXXXXTXVXX','.XVXTX....XTXVX.','.XXXTX....XTXXX.','...XXX....XXX...','................'];
+let moveDate;
+const routines=[
+ ['Full body',15,['Chair squats · 2 × 8','Wall push-ups · 2 × 8','Glute bridges · 2 × 10']],
+ ['Duty break',5,['Easy walk · 3 min','Shoulder rolls · 1 min','Calf raises · 1 min']],
+ ['Outdoor walk',20,['Easy walk · 5 min','Steady walk · 10 min','Easy walk · 5 min']],
+ ['Gym day',25,['Warm-up · 5 min','Leg press · 2 × 8','Seated row · 2 × 8','Chest press · 2 × 8']],
+ ['Custom workout',10,[]]
+];
+function moveTo(d){moveDate=d;render()}
+function movement(){
+ const first=start(moveDate),list=db.workouts||[],week=list.filter(x=>x.date>=first&&x.date<=shift(first,6)),done=week.filter(x=>x.done);
+ return '<div class="col"><section class="panel col"><div class="spread"><div><h2>'+range(first)+'</h2><p>'+done.length+' of '+week.length+' sessions done · '+sum(done,x=>x.min)+' min</p></div>'+btn('Today','moveTo(today())','outline')+'</div>'+
+ '<div class="mvweek"><button aria-label="Previous week" onclick="moveTo(shift(moveDate,-7))">‹</button>'+
+ Array.from({length:7},(_,i)=>{const d=shift(first,i),xs=week.filter(x=>x.date===d);return '<button aria-pressed="'+(moveDate===d)+'" onclick="moveTo(shift(start(moveDate),'+i+'))">'+pretty(d,{weekday:'short'}).slice(0,2)+'<b>'+Number(d.slice(-2))+'</b><small>'+(xs.length?xs.every(x=>x.done)?'✓':'●':'·')+'</small></button>'}).join('')+
+ '<button aria-label="Next week" onclick="moveTo(shift(moveDate,7))">›</button></div></section>'+
+ '<div class="spread"><h2>'+pretty(moveDate,{weekday:'long',month:'short',day:'numeric'})+'</h2>'+btn('+ Workout','moveEdit()','primary')+'</div>'+
+ (list.map((x,i)=>x.date!==moveDate?'':'<section class="panel col"><div class="spread"><h3>'+esc(x.name)+' · '+x.min+' min</h3>'+btn('Edit','moveEdit('+i+')')+'</div>'+
+ x.steps.map((s,j)=>btn((s.ok?'☑ ':'☐ ')+esc(s.text),'moveCheck('+i+','+j+')','mvstep'+(s.ok?' tick':''))).join('')+
+ (x.notes?note(esc(x.notes)):'')+'<div class="spread">'+btn('Copy to…','moveEdit('+i+',true)')+btn(x.done?'✓ Completed · Reopen':'Finish workout','moveCheck('+i+')',x.done?'outline':'primary')+'</div></section>').join('')||
+ '<section class="panel col"><div class="cardInfo">'+sprite('leaf')+'<div><h3>Open day</h3><p>Keep it for rest or pick a routine below.</p></div></div></section>')+
+ '<h2>Quick routines</h2><div class="row">'+routines.slice(0,4).map(([n,m],i)=>btn(sprite(['lift','health','leaf','lift'][i])+'<span>'+n+'<br><small>'+m+' min</small></span>','moveEdit(-1,false,'+i+')','outline mvpick')).join('')+'</div></div>'
+}
+function moveCheck(i,j){
+ const d=clone(),x=d.workouts[i];
+ if(x.date>today())return toast('Select today or a past date to log progress.');
+ if(j==null)x.done=!x.done;
+ else{const s=x.steps[j];s.ok=!s.ok;if(!s.ok)x.done=false}
+ commit(d,j==null&&x.done?'Workout complete!':'Progress saved')
+}
+function moveEdit(i=-1,copy=false,r=4){
+ const old=db.workouts?.[i], [name,min,steps]=routines[r],x=old||{name:r===4?'':name,min,steps:steps.map(text=>({text}))};
+ modal(copy?'Copy workout':old?'Edit workout':'Plan workout',
+ '<label>Workout name<input id="mvname" maxlength="70" required value="'+esc(x.name)+'"></label><div class="row"><label>Date<input type="date" id="mvdate" required min="1900-01-01" max="2199-12-31" value="'+(copy?shift(moveDate,7):moveDate)+'"></label><label>Minutes<input id="mvmin" type="number" min="1" max="1440" required value="'+x.min+'"></label></div><label>Exercises · one per line<textarea rows="5" maxlength="3000" id="mvsteps" placeholder="Squats · 2 × 8">'+esc(x.steps.map(s=>s.text).join('\n'))+'</textarea></label><label>Notes<input id="mvnotes" maxlength="300" placeholder="Weights, reps or how you felt" value="'+esc(copy?'':x.notes)+'"></label>',
+ 'Save workout',()=>{
+ const d=clone(),date=val('mvdate'),name=val('mvname').trim();
+ if(!name)return error('Enter a workout name.');
+ const pool=copy?[]:[...x.steps],item={name,date,min:+val('mvmin'),notes:val('mvnotes'),done:!!x.done&&!copy&&date<=today(),steps:val('mvsteps').split('\n').map(t=>t.trim()).filter(Boolean).map(text=>{const k=pool.findIndex(s=>s.text===text);return {text,ok:k>=0&&date<=today()&&!!pool.splice(k,1)[0].ok}})};
+ d.workouts??=[];if(copy||!old)d.workouts.push(item);else d.workouts[i]=item;
+ moveDate=date;commit(d,'Workout saved')
+ },old&&!copy?btn('Delete workout','moveDelete('+i+')','link'):'')
+}
+function moveDelete(i){const d=clone();d.workouts.splice(i,1);commit(d,'Workout removed')}
+
+$('logo').innerHTML=sprite('leaf')+pixelText('Ganap');
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';');
 const categoryIcons={
  Food:'food',Coffee:'coffee',Transport:'car',Shopping:'shopping',Clerkship:'clerkship',
  Bills:'bills',Health:'health',Leisure:'leisure',Fees:'fees',Other:'other'
 };
-const cash=['Cash','GCash','BPI'],credit=['Metrobank','SPayLater'],all=[...cash,...credit],cats=Object.keys(categoryIcons),sources=['Weekly allowance','Scholarship','Other income'],types=['Expense','Income','Transfer','Debt payment'],days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],pages=['Overview','Activity','Wallets','Planner'];
+const cash=['Cash','GCash','BPI'],credit=['Metrobank','SPayLater'],all=[...cash,...credit],cats=Object.keys(categoryIcons),sources=['Weekly allowance','Scholarship','Other income'],types=['Expense','Income','Transfer','Debt payment'],days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],pages=['Overview','Activity','Wallets','Planner','Move'];
 const sum=(a,fn=x=>x)=>a.reduce((s,x)=>s+fn(x),0);
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Manila'}).format(new Date());
 const date=x=>new Date(x+'T12:00:00Z'),shift=(d,n)=>new Date(+date(d)+n*86400000).toISOString().slice(0,10),day=x=>date(x).getUTCDay();
@@ -323,17 +368,17 @@ function toggleAmounts(){
  hide=!hide;render();
  if($('quick'))$('quick').value=draft;
 }
-function render(){
+function render(){moveDate??=today();
  shownDate=today();
- const navitem=i=>`<button aria-current="${i===page?'page':'false'}" onclick="go(${i})">${sprite(['home','book','cash','calendar'][i])}<span>${i?pages[i]:'Home'}</span></button>`;
- $('nav').innerHTML=navitem(0)+navitem(1)+btn(icon('plus')+'<span>Add</span>','entry()','add')+navitem(2)+navitem(3);
+ const navitem=i=>`<button aria-current="${i===page?'page':'false'}" onclick="go(${i})">${sprite(['home','book','cash','calendar','lift'][i])}<span>${i?pages[i]:'Home'}</span></button>`;
+ $('nav').innerHTML=navitem(0)+navitem(1)+btn(icon('plus')+'<span>Add</span>','entry()','add')+navitem(2)+navitem(3)+navitem(4);
  $('privacy').innerHTML=icon(hide?'hide':'eye');
  $('privacy').setAttribute?.('aria-label',hide?'Show amounts':'Hide amounts');
  $('stamp').innerHTML=`<button onclick="calendar()" aria-label="Open calendar">${pretty(today(),{weekday:'short',month:'short',day:'numeric'})}</button>`;
  app.innerHTML=`${demo?btn('Sample data <span>Set up my balances</span>','setup()','demo'):''}
  ${storageIssue?'<p class="note bad">Storage unavailable. Changes may be temporary. Export a backup before closing.</p>':''}
  ${page?`<div class="spread pagetitle"><h1>${pages[page]}</h1>${page===1?btn('Calendar','calendar()'):''}</div>`:''}
- ${[overview,activity,accounts,planner][page]()}`;
+ ${[overview,activity,accounts,planner,movement][page]()}`;
  if(!page){
   const chart=$('weekBox');
   let origin;
@@ -559,7 +604,7 @@ function reviewQuick(){
  entry(t)
 }
 function showSettings(){
- modal('Settings', (db.name?'<h3>'+esc(db.name)+'</h3>':'')+note(demo?'Sample mode resets when you reload. Start fresh to save your own entries.':'Your records are saved in this browser. Cloud sync is optional. Keep backups private. Ipon never connects to your bank.')+
+ modal('Settings', (db.name?'<h3>'+esc(db.name)+'</h3>':'')+note(demo?'Sample mode resets when you reload. Start fresh to save your own entries.':'Your records are saved in this browser. Cloud sync is optional. Keep backups private. Ganap never connects to your bank.')+
  (window.IponSync?btn(icon('cloud')+'Cloud sync · '+esc(window.IponSync.label()),'IponSync.open()','outline'):'')+
  btn(demo?'Set up my balances':'Name & opening balances','setup()','primary')+btn('Spending limits','budgets()','pale')+
  (demo?'':btn('Download backup','backup()','outline'))+
@@ -571,7 +616,7 @@ function backup(data=db,prefix='ipon-'){
 function valid(d){
  const n=x=>Number.isSafeInteger(x)&&x>=0&&x<=99999999900,txt=x=>typeof x==='string'&&x.length<=150,dt=x=>txt(x)&&/^\d{4}-\d\d-\d\d$/.test(x)&&shift(x,0)===x;
  const cycle=x=>Number.isSafeInteger(x)&&x>0;
- return d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
+ return (d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
  d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name)&&(g.by===undefined||validGoalDate(g.by)))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&
@@ -583,7 +628,7 @@ async function restore(input){
  if(!input.files.length)return;
  try{const d=JSON.parse(await input.files[0].text());if(!valid(d))throw Error();
  modal('Restore backup',note('Replace current entries with '+d.tx.length+' transactions from this backup? If sync is active, this also changes the cloud copy. Download your current data first if you need it.'),'Replace and restore',()=>{const was=demo;demo=false;if(!commit(d,'Backup restored',false))demo=was;else go(0)})
- }catch{error('Choose a valid Ipon JSON backup. Your current data is unchanged.')}
+ }catch{error('Choose a valid Ganap or Ipon JSON backup. Your current data is unchanged.')}
 }
 // Start a downward dismissal only on the handle or sheet title, outside the form.
 if(dlg.addEventListener){
