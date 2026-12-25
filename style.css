@@ -393,3 +393,11 @@ dialog .head{touch-action:none}
 #techniques p{line-height:1.5}
 @media(max-width:900px){.studyGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:375px){.techTabs{grid-template-columns:1fr 1fr}.studyTabs button{font-size:.88rem}}
+/* The original schedule stays visible alongside the revised targets. */
+.paceCard{border:1px solid #dabc87;border-radius:8px;background:#fff0cf;padding:12px;display:grid;gap:6px}
+.paceCard strong{font-family:var(--mono);color:#73411d;font-size:.95rem}
+.paceCard p{font-size:.86rem;line-height:1.45}
+.paceCard .paceWarning{color:#913e20;font-weight:600}
+.paceCard summary{min-height:44px;line-height:44px;cursor:pointer;color:var(--rust);font-size:.93rem;font-weight:700}
+#editor .extraStudy{display:flex;gap:10px;align-items:center;font-size:.93rem;line-height:1.4}
+#editor .extraStudy input{width:22px;height:22px;min-height:22px;flex:none;accent-color:var(--green)}

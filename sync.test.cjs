@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await rotationChecks();
+ await weeklyIncomeChecks();await studyChecks();await rotationChecks();balanceChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -388,35 +388,67 @@ async function rotationChecks(){
  const {js,el,submit}=device();
  js("Date=class extends Date {constructor(...args){super(...(args.length?args:[Date.UTC(2026,11,26)]))}};demo=false;db=blank();page=5;render()");
  assert.equal(js("planForStudy().exam"),'2027-03-01');
- assert.equal(js("studyCapacity(planForStudy(),'2027-02-01')"),96*60);
+ assert.equal(js("studyCapacity(planForStudy(),'2027-02-01')"),148*60);
  const minutes=d=>js("studyDay(planForStudy(),'"+d+"').min");
  assert.equal(minutes('2027-01-06'),60);
  assert.equal(minutes('2027-01-14'),30);
  assert.equal(minutes('2027-01-29'),30);
  assert.equal(minutes('2027-01-31'),30);
- assert.equal(minutes('2027-02-01'),120);
- assert.equal(minutes('2027-02-05'),240);
- assert.equal(minutes('2027-02-06'),360);
- assert.equal(minutes('2027-02-07'),360);
+ assert.equal(minutes('2027-02-01'),240);
+ assert.equal(minutes('2027-02-05'),300);
+ assert.equal(minutes('2027-02-06'),480);
+ assert.equal(minutes('2027-02-07'),480);
  assert.equal(minutes('2027-03-01'),0);
  js("db.studyPlan={from:rotationStart,exam:'2027-02-28',hours:270,saturday:2}");
  assert.equal(js("planForStudy().exam"),'2027-03-01');
  js("previewRoster='P'.repeat(37);studySettings()");
- for(const [k,v] of Object.entries({studyFrom:'2026-12-26',examDay:'2027-03-01',studyHours:'154',studySat:'2'}))el(k).value=v;
+ for(const [k,v] of Object.entries({studyFrom:'2026-12-26',examDay:'2027-03-01',studyHours:'257.5',studySat:'3'}))el(k).value=v;
  await submit();
  assert(js("valid(db)&&db.studyPlan.roster.length===37"));
- assert.equal(minutes('2027-01-11'),120);
+ assert.equal(minutes('2027-01-11'),180);
  js("editStudyDay('2027-01-11')");
  el('dayMinutes').value='0';el('shiftKind').value='Rest';
  await submit();assert.equal(minutes('2027-01-11'),0);
- js("restoreDay('2027-01-11')");assert.equal(minutes('2027-01-11'),120);
+ js("restoreDay('2027-01-11')");assert.equal(minutes('2027-01-11'),180);
  js("studySwitch(1);reviewAnchor='2027-02-01';render()");
  assert.match(el('app').innerHTML,/Half day/);
  js("planMix('2027-02-01')");
  el('mixSubject').value='Surgery';el('mixTopic').value='Appendicitis';
  await submit();
- assert(js("valid(db)&&db.reviews.length===3&&sum(db.reviews,x=>x.min)===120&&studyMix('2027-02-01').length===0"));
+ assert(js("valid(db)&&db.reviews.length===3&&sum(db.reviews,x=>x.min)===120&&studyMix('2027-02-01').length===3"));
  assert.equal(js("db.reviews.map(x=>x.mode).join(',')"),'Reading,Anki,Lecture video');
  assert(js("!valid({...db,studyPlan:{...db.studyPlan,weekday:-1}})"));
  console.log('Rotation, exam days, February availability, daily changes and material rounds passed.');
+}
+
+function balanceChecks(){
+ const {js}=device();
+ js("db=blank();db.studyPlan={from:'2026-12-27',exam:march,hours:154,saturday:2,weekday:120,friday:240,weekend:360,roster:'AFOPN'.repeat(7)+'AO',schedule:1}");
+ const upgraded=js('planForStudy()');
+ assert.equal(upgraded.from,'2026-12-26');assert.equal(upgraded.saturday,3);
+ assert.equal(upgraded.weekday,240);assert.equal(upgraded.friday,300);assert.equal(upgraded.weekend,480);
+ const minutes=(d,k)=>js("studyDay({...planForStudy(),roster:'"+k+"'.repeat(37)},'"+d+"').min");
+ for(const [k,m] of Object.entries({A:120,P:180,F:300,N:240,O:240})){
+  assert.equal(minutes('2027-01-04',k),m);
+  assert.equal(minutes('2026-12-26',k),Math.min(180,m));
+ }
+ const p={from:'2027-02-01',exam:'2027-02-08',hours:37,weekday:240,friday:300,weekend:480,saturday:3};
+ const pace=(rows,plan=p,now='2027-02-02')=>js('studyProgress('+JSON.stringify(rows)+','+JSON.stringify(plan)+',"'+now+'")');
+ const row=(date,min,done=true)=>({date,min,done,subject:'Surgery'});
+ const on=pace([row('2027-02-01',240),row('2027-02-02',100,false),row('2027-01-31',500)]);
+ assert.equal(on.gap,0);assert.equal(on.target,240);assert.equal(on.logged,240);
+ const behind=pace([row('2027-02-01',120)]);
+ assert.equal(behind.target,270);assert.equal(behind.shortfall,0);assert.equal(behind.gap,120);
+ assert.equal(behind.targets.get('2027-02-06').min,480);
+ const disabled=pace([],{...p,extra:false});
+ assert.equal(disabled.target,240);assert.equal(disabled.shortfall,240);
+ const excess=pace([row('2027-02-01',300)]);
+ assert.equal(excess.gap,-60);assert.equal(excess.target,230);
+ const sameDay=pace([row('2027-02-01',180),row('2027-02-02',315)]);
+ assert.equal(sameDay.balance,15);assert.equal(sameDay.target,255);assert.equal(sameDay.need,0);
+ assert.equal([...sameDay.targets].slice(1).reduce((n,[,t])=>n+t.min,0),sameDay.left);
+ assert.equal(pace([],{...p,changes:{'2027-02-02':{kind:'R',min:0}}}).target,0);
+ assert.equal(pace([row('2027-02-08',600)],p,'2027-02-08').logged,0);
+ assert(js("!valid({...db,studyPlan:{...db.studyPlan,goalMinutesExtra:60}})"));
+ console.log('Dec 26 start, shift limits, carried surplus, capped deficits, real-time credit, opt-out and date exclusions passed.');
 }
