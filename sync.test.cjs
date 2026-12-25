@@ -348,22 +348,22 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();
+ await weeklyIncomeChecks();await studyChecks();await rotationChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
  const d=device(),{js,el,submit}=d;
- js("demo=false;db=blank();db.open[0]=12345;page=5;render()");
+ js("Date=class extends Date {constructor(...args){super(...(args.length?args:[Date.UTC(2026,11,26)]))}};demo=false;db=blank();db.open[0]=12345;page=5;render()");
  assert.match(el('app').innerHTML,/Spaced review/);
- const plan={from:'2027-01-04',exam:'2027-01-08',hours:4,saturday:0};
+ const plan={from:'2027-04-05',exam:'2027-04-09',hours:4,saturday:0};
  const pace=(rows,now,p=plan)=>js('studyProgress('+JSON.stringify(rows)+','+JSON.stringify(p)+',"'+now+'")');
- const a=pace([],'2027-01-05');
+ const a=pace([],'2027-04-06');
  assert.equal(a.target,80);assert.equal(a.gap,60);assert.equal(a.daysLeft,3);
- const row={date:'2027-01-05',min:25,subject:'Surgery',done:true};
- const b=pace([row,{...row,done:false}],'2027-01-05');
+ const row={date:'2027-04-06',min:25,subject:'Surgery',done:true};
+ const b=pace([row,{...row,done:false}],'2027-04-06');
  assert.equal(b.need,55);assert.equal(b.coverage,1);assert.equal(b.logged,25);
- assert.equal(pace([],'2027-01-08').target,0);
- assert.equal(pace([],'2027-01-02',{...plan,from:'2027-01-01'}).target,0);
+ assert.equal(pace([],'2027-04-09').target,0);
+ assert.equal(pace([],'2027-04-03',{...plan,from:'2027-04-02'}).target,0);
  js('studySettings()');
  for(const [k,v] of Object.entries({studyFrom:js('shift(today(),-4)'),examDay:js('shift(today(),10)'),studyHours:'20',studySat:'0'}))el(k).value=v;
  await submit();assert.equal(js('db.studyPlan.hours'),20);
@@ -382,4 +382,41 @@ async function studyChecks(){
  const reload=device(d.localStorage);
  assert(reload.js('valid(db)&&db.studyPlan.hours===20&&db.open[0]===12345&&db.reviews.length===3'));
  console.log('Compre pacing, school Saturdays, recall intervals, missed sessions, plan persistence and wallet preservation passed.');
+}
+
+async function rotationChecks(){
+ const {js,el,submit}=device();
+ js("Date=class extends Date {constructor(...args){super(...(args.length?args:[Date.UTC(2026,11,26)]))}};demo=false;db=blank();page=5;render()");
+ assert.equal(js("planForStudy().exam"),'2027-03-01');
+ assert.equal(js("studyCapacity(planForStudy(),'2027-02-01')"),96*60);
+ const minutes=d=>js("studyDay(planForStudy(),'"+d+"').min");
+ assert.equal(minutes('2027-01-06'),60);
+ assert.equal(minutes('2027-01-14'),30);
+ assert.equal(minutes('2027-01-29'),30);
+ assert.equal(minutes('2027-01-31'),30);
+ assert.equal(minutes('2027-02-01'),120);
+ assert.equal(minutes('2027-02-05'),240);
+ assert.equal(minutes('2027-02-06'),360);
+ assert.equal(minutes('2027-02-07'),360);
+ assert.equal(minutes('2027-03-01'),0);
+ js("db.studyPlan={from:rotationStart,exam:'2027-02-28',hours:270,saturday:2}");
+ assert.equal(js("planForStudy().exam"),'2027-03-01');
+ js("previewRoster='P'.repeat(37);studySettings()");
+ for(const [k,v] of Object.entries({studyFrom:'2026-12-26',examDay:'2027-03-01',studyHours:'154',studySat:'2'}))el(k).value=v;
+ await submit();
+ assert(js("valid(db)&&db.studyPlan.roster.length===37"));
+ assert.equal(minutes('2027-01-11'),120);
+ js("editStudyDay('2027-01-11')");
+ el('dayMinutes').value='0';el('shiftKind').value='Rest';
+ await submit();assert.equal(minutes('2027-01-11'),0);
+ js("restoreDay('2027-01-11')");assert.equal(minutes('2027-01-11'),120);
+ js("studySwitch(1);reviewAnchor='2027-02-01';render()");
+ assert.match(el('app').innerHTML,/Half day/);
+ js("planMix('2027-02-01')");
+ el('mixSubject').value='Surgery';el('mixTopic').value='Appendicitis';
+ await submit();
+ assert(js("valid(db)&&db.reviews.length===3&&sum(db.reviews,x=>x.min)===120&&studyMix('2027-02-01').length===0"));
+ assert.equal(js("db.reviews.map(x=>x.mode).join(',')"),'Reading,Anki,Lecture video');
+ assert(js("!valid({...db,studyPlan:{...db.studyPlan,weekday:-1}})"));
+ console.log('Rotation, exam days, February availability, daily changes and material rounds passed.');
 }
