@@ -12,8 +12,20 @@
 <link rel="apple-touch-icon" href="ipon.png">
 <link rel="icon" href="ipon.png">
 <style>
-nav{grid-template-columns:repeat(6,minmax(0,1fr))}
-@media(max-width:1190px) and (min-width:901px){#stamp{display:none}nav button{padding:4px;gap:3px;font-size:13px}}
+nav{min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#b88352 transparent;padding-block:5px}
+nav button{flex-shrink:0;white-space:nowrap}
+@media(min-width:901px){nav{position:relative}}
+@media(max-width:900px),(max-height:500px) and (pointer:coarse){
+ #nav{display:flex;justify-content:flex-start;gap:5px;scroll-snap-type:x proximity;overflow-y:hidden}
+ #nav button{flex:1 0 74px;font-size:13px;scroll-snap-align:center}
+ #nav .add{flex:0 0 54px}
+}
+.studycard{overflow-wrap:anywhere;gap:10px}
+.studycard small{font-weight:bold;color:var(--rust)}
+.studycard p{margin-top:6px}
+#app progress{width:100%;height:14px;accent-color:var(--green)}
+#app details.panel summary{cursor:pointer;padding:8px 0;font-weight:bold}
+@media(max-width:1080px) and (min-width:901px){#stamp{display:none}nav button{padding:4px;gap:3px;font-size:13px}}
 @media(max-width:400px){nav button{font-size:11px}nav .add{width:44px}}
 .mvweek{display:grid;grid-template-columns:24px repeat(7,1fr) 24px;gap:2px}
 .mvweek button{display:grid;justify-items:center;gap:3px;padding:7px 0;border-radius:6px;font-size:12px}
@@ -34,6 +46,7 @@ nav{grid-template-columns:repeat(6,minmax(0,1fr))}
 .pplline b{color:var(--ink);font-size:16px}
 #ppl summary{cursor:pointer;color:var(--rust);font-weight:bold;padding:8px 0}
 #ppl details p{margin-bottom:12px}
+@media(min-width:1081px){nav button{padding-inline:6px;gap:4px;font-size:14px}}
 </style></head>
 <body>
 <header><div class="wrap topline">
@@ -50,6 +63,6 @@ nav{grid-template-columns:repeat(6,minmax(0,1fr))}
 <dialog id="dialog"></dialog>
 <div id="toast" role="status"></div>
 <script src="pixels.js?v=13"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 <script src="sync.js?v=10"></script>
 </body></html>
