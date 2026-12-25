@@ -280,7 +280,7 @@ window.IponSync=(()=>{
     else status('blocked','Sign out and reconnect to continue.');
    }else if(e.name==='QuotaExceededError')status('blocked','Storage is full. Download a backup and make space before continuing.');
    else if(e.safe||e.status)status('blocked',e.safe?e.message:'Could not sync. Check your project and retry. Your local records are safe.');
-   else status('offline','Could not reach Supabase. Ipon will try again when online.');
+   else status('offline','Could not reach Supabase. Ganap will try again when online.');
   }finally{
    busy=false;
    if(queued){queued=false;schedule(150)}
@@ -302,7 +302,7 @@ window.IponSync=(()=>{
    modal('Replace '+(push?'cloud':'device')+' copy?',note(push?
     'This device will replace the cloud copy on all connected devices.':
     'Cloud records will replace the records on this device.')+
-    '<p>The two copies will not be merged. Ipon saves the replaced copy on this device until your next manual replacement.</p>',
+    '<p>The two copies will not be merged. Ganap saves the replaced copy on this device until your next manual replacement.</p>',
     push?'Replace cloud copy':'Replace device copy',()=>{open();run(which,snapshot)},btn('Go back','IponSync.open()','outline'));
   }else run(which,snapshot);
  }
@@ -343,7 +343,7 @@ window.IponSync=(()=>{
   }
   const header='<div class="syncHeading" id="syncSheet">'+icon('cloud')+'<div><b>'+labels[state]+'</b><small class="mail">'+esc(s.email)+'</small></div></div>';
   const body=state==='choose'&&review?choices():state==='busy'?note('Checking your cloud copy…'):
-   (state==='ok'?note('<b id="liveState">'+liveLabel()+'</b> · Last checked <b id="checkTime">'+checked+'</b>. Changes appear here while Ipon is open.'):
+   (state==='ok'?note('<b id="liveState">'+liveLabel()+'</b> · Last checked <b id="checkTime">'+checked+'</b>. Changes appear here while Ganap is open.'):
     note(esc(detail||'Your changes are saved on this device.')))+btn(state==='ok'?'Sync now':'Try again','IponSync.retry()','primary');
   modal('Cloud sync',header+body+
    (localStorage.getItem(undoKey)?btn('Download previous copy','IponSync.previous()','outline'):'')+
