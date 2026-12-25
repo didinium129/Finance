@@ -49,7 +49,7 @@ function device(localStorage=storage(),WebSocket){
   clearTimeout(id){tasks.delete(id)}});
  c.window=c;
  const js=code=>vm.runInContext(code,c);
- for(const file of ['pixels.js','app.js','sync.js'])js(source(file));
+ for(const file of ['pixels.js','focus.js','app.js','sync.js'])js(source(file));
  const flush=async()=>{
   for(let i=0;i<6;i++){
    for(const [id,{fn,ms}] of tasks)if(ms<2000){tasks.delete(id);fn()}
@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await rotationChecks();balanceChecks();
+ await weeklyIncomeChecks();await studyChecks();await rotationChecks();balanceChecks();await focusChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -451,4 +451,49 @@ function balanceChecks(){
  assert.equal(pace([row('2027-02-08',600)],p,'2027-02-08').logged,0);
  assert(js("!valid({...db,studyPlan:{...db.studyPlan,goalMinutesExtra:60}})"));
  console.log('Dec 26 start, shift limits, carried surplus, capped deficits, real-time credit, opt-out and date exclusions passed.');
+}
+
+async function focusChecks(){
+ remote=null;
+ const a=device(),b=device(),{js,el}=a;
+ js("demo=false;commit({...blank(),open:[4200,0,0,0,0],reviews:[{subject:'OB-GYN',mode:'Reading',topic:'Labor',date:today(),min:60,notes:'Unit 1',done:false,total:0,correct:0}]},'start')");
+ await a.login(true);await a.click("choose('push')");
+ await b.login(false);await b.click("choose('pull')");
+ js("dlg.close();let now=Date.now();Date.now=()=>now;Pomodoro.loadSession(0);Pomodoro.act('start')");
+ const advance=seconds=>js("now+="+seconds*1000+";Pomodoro.tick()");
+ advance(60);
+ assert.equal(el('focusTime').textContent,'39:00');
+ js("Pomodoro.act('pause')");advance(100);
+ assert.equal(el('focusTime').textContent,'39:00');
+ js("Pomodoro.act('pause');studySettings()");advance(2340);
+ assert(js('dlg.open&&!db.reviews[0].done&&db.reviews.length===1'));
+ js("dlg.close();Pomodoro.tick()");
+ assert.equal(el('focusTime').textContent,'10:00');
+ assert(js("valid(db)&&db.reviews.length===2&&db.reviews[0].min===20&&db.reviews[1].min===40&&db.open[0]===4200"));
+ advance(95);js("Pomodoro.act('skip')");advance(1);
+ assert.equal(js('Pomodoro.stats().seconds'),95);
+ assert.equal(js('Pomodoro.stats().minutes'),40);
+ await a.flush();await b.fire('tick');
+ assert.equal(b.js('Pomodoro.stats().minutes'),40);assert.equal(b.js('Pomodoro.stats().seconds'),95);
+ assert.equal(b.js('db.open[0]'),4200);
+ js("Pomodoro.act('start')");advance(3100);
+ assert.equal(js('db.reviews.length'),2);
+ assert(js("db.reviews[0].done&&Pomodoro.stats().total===80"));
+ js("Pomodoro.act('start')");advance(2400);assert.equal(el('focusTime').textContent,'25:00');
+ advance(1500);assert(js('valid(db)&&Pomodoro.stats().total===120&&Pomodoro.stats().seconds===2195'));
+ js("Pomodoro.act('start');Pomodoro.act('stop')");await a.submit();advance(3000);
+ assert.equal(js('Pomodoro.stats().rounds'),3);
+ const c=device();c.js("demo=false;commit(blank(),'Start');Pomodoro.act('start')");
+ const snap=c.localStorage.getItem('ganap.pomodoro.1'),end=JSON.parse(snap).until;
+ const r=device(c.localStorage);
+ r.js("Date.now=()=>"+(end+700000)+";Pomodoro.tick()");
+ assert(r.js("db.reviews.length===1&&db.reviews[0].breakSeconds===600&&valid(db)"));
+ c.localStorage.setItem('ganap.pomodoro.1',snap);
+ r.js("Pomodoro.tick();Pomodoro.tick()");
+ assert.equal(r.js("db.reviews.length"),1);
+ r.js("db.reviews.push({...db.reviews[0],date:shift(today(),-2)});db.studyPlan={...planForStudy(),schedule:2,exam:shift(today(),10),from:shift(today(),-3),changes:{[shift(today(),-1)]:{kind:'R',min:0}}}");
+ assert.equal(r.js("Pomodoro.stats().streak"),2);
+ r.js("db.studyPlan.changes={}");
+ assert.equal(r.js("Pomodoro.stats().streak"),1);
+ console.log('Focus pause, drafts, matching plans, breaks, long cycles, cancel, sync, reload, duplicate protection and rest-day streak passed.');
 }
