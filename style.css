@@ -435,3 +435,10 @@ dialog .head{touch-action:none}
  .leafFall{animation:leafDrift 6s steps(18) infinite}
  @keyframes leafDrift{0%{opacity:0}10%,80%{opacity:1}45%{transform:translate(-4px,12px)}100%{transform:translate(3px,27px);opacity:0}}
 }
+.bfOpen{min-height:44px;border-radius:6px;border:1px solid #dab680;background:#ffedcb;color:var(--rust)}
+.bfGuide{padding-left:22px;margin:0;display:grid;gap:13px;font-size:.94rem}
+.bfGuide li::marker{font-weight:bold;color:var(--rust)}
+.bfActions{margin-top:9px;display:grid;grid-template-columns:auto 1fr;gap:9px 12px;align-items:center;padding:12px;background:#f5e6cc;border-radius:7px;font-size:.86rem}
+.bfActions span{color:#705136}
+.bfDetails summary{cursor:pointer;min-height:44px;color:var(--rust);font-weight:bold}
+#bfCopyStatus{color:#456536;font-weight:600}
