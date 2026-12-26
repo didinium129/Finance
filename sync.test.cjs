@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await rotationChecks();balanceChecks();await focusChecks();
+ await weeklyIncomeChecks();await studyChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -496,4 +496,32 @@ async function focusChecks(){
  r.js("db.studyPlan.changes={}");
  assert.equal(r.js("Pomodoro.stats().streak"),1);
  console.log('Focus pause, drafts, matching plans, breaks, long cycles, cancel, sync, reload, duplicate protection and rest-day streak passed.');
+}
+
+async function beFocusedChecks(){
+ remote=null;
+ const mac=device(),phone=device(),{js,el,submit}=mac;
+ js("demo=false;commit({...blank(),open:[10000,0,0,0,0]},'setup')");
+ await mac.login(true);await mac.click("choose('push')");
+ await phone.login(false);await phone.click("choose('pull')");
+ js("dlg.close();let clockNow=Date.now();Date.now=()=>clockNow;window.crypto={getRandomValues(b){b.fill(7);return b}};window.location={origin:'https://example.invalid',pathname:'/Finance/',search:'',hash:'#be-focused'};window.history={replaceState(){location.hash='#compre'}}");
+ js(source('befocused.js'));
+ const config=()=>JSON.parse(mac.localStorage.getItem('ganap.beFocused.1'));
+ const url='#bf-end='+config().code;
+ async function trigger(minutes){
+  js('clockNow+='+minutes*60000+';location.hash="'+url+'"');
+  await mac.fire('hashchange');
+ }
+ assert(!config().enabled);
+ js("dlg.close()");await trigger(1);
+ assert(config().tested&&!config().enabled);assert(!js('db.reviews'));
+ assert.match(el('dialog').innerHTML,/Test received/);
+ for(const [id,val] of Object.entries({bfMin:'40',bfMode:'Reading',bfSubject:'Surgery',bfTopic:'Hernia'}))el(id).value=val;
+ await submit();assert(config().enabled);
+ await trigger(40);await phone.fire('tick');
+ for(const d of [mac,phone])assert(d.js("valid(db)&&db.open[0]===10000&&db.reviews.length===1&&db.reviews[0].topic==='Hernia'&&db.reviews[0].min===40&&Pomodoro.stats().rounds===1"));
+ assert(!JSON.stringify(remote).includes(config().code));
+ await trigger(0);assert.equal(js('db.reviews.length'),1);
+ js('BeFocused.disconnect()');await trigger(41);assert.equal(js('db.reviews.length'),1);
+ console.log('Be Focused setup, dry run, work log, sync, repeats and revocation passed.');
 }

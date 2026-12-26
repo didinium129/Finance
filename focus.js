@@ -95,19 +95,23 @@ window.Pomodoro=(()=>{
   if(!ok){failed=true;redraw()}
   return ok;
  }
+ function addRound(d,record){
+  d.reviews??=[];
+  const match=d.reviews.find(x=>!x.done&&x.date===record.date&&x.subject===record.subject&&x.mode===record.mode&&
+    !record.untitled&&x.topic.trim().toLowerCase()===record.topic.trim().toLowerCase());
+  if(match&&match.min<=record.min){
+   Object.assign(match,{min:record.min,done:true,focusId:record.focusId});
+   if(record.bfEnded)match.bfEnded=record.bfEnded;
+  }else{
+   if(match)match.min-=record.min;
+   d.reviews.push(record);
+  }
+ }
  function finishFocus(end){
   const p=preset(),d=clone(),date=stamp(end);
-  d.reviews??=[];
   // The ID also covers a reload between saving the record and advancing the clock.
-  if(!d.reviews.some(x=>x.focusId===s.id)){
-   const match=d.reviews.find(x=>!x.done&&x.date===date&&x.subject===s.subject&&x.mode===s.mode&&
-     x.topic.trim().toLowerCase()===s.topic.toLowerCase());
-   const record={subject:s.subject,mode:s.mode,topic:s.topic||s.mode,date,min:p.work,done:true,correct:0,total:0,notes:'',focusId:s.id,untitled:!s.topic};
-   if(match&&match.min<=p.work)Object.assign(match,{min:p.work,done:true,focusId:s.id});
-   else{
-    if(match)match.min-=p.work;
-    d.reviews.push(record);
-   }
+  if(!d.reviews?.some(x=>x.focusId===s.id)){
+   addRound(d,{subject:s.subject,mode:s.mode,topic:s.topic||s.mode,date,min:p.work,done:true,correct:0,total:0,notes:'',focusId:s.id,untitled:!s.topic});
    if(!writeRecord(d,studyTime(p.work)+' of focus logged'))return false;
   }
   s.count=(s.count+1)%p.every;
@@ -319,6 +323,7 @@ window.Pomodoro=(()=>{
    ${s.topic?'<p class="focusTopic">'+esc(s.topic)+'</p>':''}
    <div class="focusActions">${controls}</div>
    <div class="focusFacts"><span>${studyTime(a.minutes)} focus</span><span>${breakTime(a.seconds)} rest</span><span>${a.streak}d streak</span></div>
+   ${window.BeFocused?.button()||''}
    ${demo?'<small>Sample mode · rounds are temporary</small>':''}
   </section>`;
  }
@@ -331,5 +336,5 @@ window.Pomodoro=(()=>{
   dlg.addEventListener?.('close',tick);
   setInterval(tick,1000);
  }
- return {init,act,card,summary,options,suggest,loadSession,show,update,tick,stats};
+ return {init,addRound,busy(){read();return active()},act,card,summary,options,suggest,loadSession,show,update,tick,stats};
 })();
