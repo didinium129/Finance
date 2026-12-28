@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
+ await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -524,4 +524,34 @@ async function beFocusedChecks(){
  await trigger(0);assert.equal(js('db.reviews.length'),1);
  js('BeFocused.disconnect()');await trigger(41);assert.equal(js('db.reviews.length'),1);
  console.log('Be Focused setup, dry run, work log, sync, repeats and revocation passed.');
+}
+
+
+async function recallNoteChecks(){
+ remote=null;
+ const mac=device(),phone=device(),{js,el,submit}=mac;
+ js("demo=false;page=5;commit({...blank(),reviews:[{subject:'Surgery',mode:'Reading',topic:'Hernia',date:shift(today(),-1),min:40,notes:'',done:true,total:10,correct:4}]},'start')");
+ await mac.login(true);await mac.click("choose('push')");
+ await phone.login(false);await phone.click("choose('pull')");
+ js("dlg.close();let now=Date.now();Date.now=()=>now");
+ const snapshot=()=>js("JSON.stringify([db.reviews,topicQueue(db.reviews,today()),studyProgress(db.reviews,planForStudy(),today()),Pomodoro.stats()])");
+ const before=snapshot();
+ js("logRecall(0)");
+ assert.doesNotMatch(el('dialog').innerHTML,/rmin|rstatus/);
+ for(const [k,v] of Object.entries({recallDate:js('today()'),recallText:'<miss>',recallCorrect:'11',recallTotal:'10'}))el(k).value=v;
+ await submit();assert(!js('db.recallNotes'));
+ el('recallCorrect').value='10';await submit();
+ assert.equal(snapshot(),before);
+ assert(js("valid(db)&&db.recallNotes.length===1&&recallHistory().includes(esc('<miss>'))"));
+ assert(!js("valid({...db,recallNotes:[{...db.recallNotes[0],correct:11}]})"));
+ await phone.fire('tick');
+ assert(phone.js("db.recallNotes[0].correct===10&&db.reviews.length===1&&topicQueue(db.reviews,today())[0].weak"));
+ js("logRecall(-1,0)");el('recallText').value='Retry';await submit();
+ assert(js("db.recallNotes.length===1&&db.recallNotes[0].notes==='Retry'"));
+ assert.equal(snapshot(),before);
+ js("Pomodoro.loadSession(0,reviewModes[0]);Pomodoro.act('start');now+=1500000;Pomodoro.tick();Pomodoro.tick()");
+ assert(js("db.reviews.length===2&&db.reviews[1].mode==='Active recall'&&db.reviews[1].topic==='Hernia'&&Pomodoro.stats().minutes===25&&topicQueue(db.reviews,today())[0].due===shift(today(),3)"));
+ const after=snapshot();
+ js("deleteRecallNote(0)");assert.equal(snapshot(),after);assert(js('!db.recallNotes.length'));
+ console.log('Recall notes, edits, deletion, sync and score isolation passed. Only the finished timer counted.');
 }
