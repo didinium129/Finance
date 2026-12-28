@@ -442,3 +442,15 @@ dialog .head{touch-action:none}
 .bfActions span{color:#705136}
 .bfDetails summary{cursor:pointer;min-height:44px;color:var(--rust);font-weight:bold}
 #bfCopyStatus{color:#456536;font-weight:600}
+
+/* Compre · Anki */
+#ankiPanel{overflow-wrap:anywhere}
+#ankiPanel h2{display:flex;align-items:center;gap:9px}
+#ankiPanel h2 .sprite{width:28px;height:28px}
+#ankiPanel .pplchoices button{flex:1 1 0}
+#ankiPanel progress{margin-top:6px}
+#ankiPanel summary{cursor:pointer;color:var(--rust);padding:9px 0;font-weight:bold}
+#ankiPanel .ankiTopic{border-bottom:1px dashed #d8bc96;padding:8px 0;font-size:.92rem}
+#ankiPanel .ankiMeter{background:var(--soft);padding:11px;border-radius:8px}
+#ankiPanel .ankiMeter b:last-child{font:700 1.1rem var(--mono);color:var(--green)}
+#ankiSetup a{color:var(--rust)}

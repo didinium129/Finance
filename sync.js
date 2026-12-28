@@ -355,7 +355,7 @@ window.IponSync=(()=>{
   const s=session();
   clearTimeout(timeout);review=null;checked='';
   localStorage.removeItem(sessionKey);localStorage.removeItem(syncKey);sessionStorage.removeItem(mailKey);
-  dlg.close();status('off');toast('Signed out · Records kept on this device');
+  dlg.close();status('off');window.GanapAnki?.reset();toast('Signed out · Records kept on this device');
   if(s)try{await request('/auth/v1/logout?scope=local',{method:'POST',token:s.access})}catch{}
  }
  function retry(){if(!busy){status('busy');run()}}
@@ -394,7 +394,19 @@ window.IponSync=(()=>{
   if(!live||Date.now()-lastCheck>=60000)run();
  },8000);
  status(session()?'busy':'off');schedule(0);shortcut();
- return {open,changed,choose,retry,disconnect,label:()=>labels[state],
+ // Anki uses an independent, owner-scoped summary. Never pass a session to the add-on.
+ const ankiOwner=()=>session()?.id||'';
+ function anki(action,body={}){
+  const owner=ankiOwner();
+  return locked(async()=>{
+   const s=await active();
+   if(!owner||owner!==s?.id||!['read','pair','remove'].includes(action))throw failure('Sign in first.');
+   const result=await request('/rest/v1/rpc/ganap_anki_'+action,{token:s.access,method:'POST',body});
+   if(owner!==ankiOwner())throw failure('Account changed.');
+   return result;
+  });
+ }
+ return {open,changed,choose,retry,disconnect,ankiOwner,anki,label:()=>labels[state],
   reset(){sessionStorage.removeItem(mailKey);open()},
   previous(){backup(read(undoKey),'ipon-previous-')},
   copy(remote){if(review)backup(remote?review.row.data:review.local,remote?'ipon-cloud-':'ipon-device-')}};
