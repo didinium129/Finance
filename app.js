@@ -422,7 +422,7 @@ function studyDashboard(rows){
   if(!minutes&&!['Anki','Reading','Lecture video'].includes(m))return '';
   return `<div><div class="spread"><b>${m}</b>${studyTime(minutes)}</div><progress aria-label="${m}" value="${minutes}" max="${logged||1}"></progress></div>`;
  }).join('');
- if(studyPane===2)return studyTabs()+`<div class="studyGrid"><div class="col">${hero}${window.Pomodoro?.summary()||''}<section class="panel col"><h2>Study materials</h2>${materials}<p>${studyTime(left)} goal remaining · ${studyTime(Math.max(0,z.available-Math.min(s.min,todayMin)))} available</p>${pace}</section></div>
+ if(studyPane===2)return studyTabs()+`<div class="studyGrid"><div class="col"><section class="panel col" id="ankiPanel" aria-label="Anki"></section>${hero}${window.Pomodoro?.summary()||''}<section class="panel col"><h2>Study materials</h2>${materials}<p>${studyTime(left)} goal remaining · ${studyTime(Math.max(0,z.available-Math.min(s.min,todayMin)))} available</p>${pace}</section></div>
  <section class="panel col"><h2>Subjects · ${coverage}/12</h2><p>Completed time and question accuracy since ${pretty(p.from)}. Mixed sets don’t increase coverage.</p>${subjects}</section></div>`;
  return studyTabs()+`<div class="studyGrid"><div class="col"><div id="focusSlot">${window.Pomodoro?.card()||''}</div>
  <section class="panel col studyToday"><div class="spread"><h2>${status}</h2>${btn('+ Log','studyBlock(true)')}</div>
@@ -604,7 +604,7 @@ function commit(d,msg,allow=true){
  if(!demo){try{localStorage.setItem(key,JSON.stringify(d))}catch{return error('Unable to save. Check browser storage and export a backup.')}}
  undo=allow?db:null;db=d;if(!demo)window.IponSync?.changed();dlg.close();render();toast(msg,allow);return true
 }
-function go(i){if(i!==5&&window.location?.hash==="#compre")window.history.replaceState(null,"",window.location.pathname+window.location.search);weekOffset=0;selectedDay='';page=i;period='All dates';filter='';render();window.scrollTo(0,0)}
+function go(i){if(i!==5&&["#compre","#anki"].includes(window.location?.hash))window.history.replaceState(null,"",window.location.pathname+window.location.search);weekOffset=0;selectedDay='';page=i;period='All dates';filter='';render();window.scrollTo(0,0)}
 const btn=(s,act,cls='link')=>`<button type="button" class="${cls}" onclick="${act}">${s}</button>`;
 const head=(s,b='')=>`<div class="spread head"><h2>${s}</h2>${b}</div>`;
 const box=(s,body,b='',cls='')=>`<section class="panel ${cls}">${head(s,b)}${body}</section>`;
@@ -850,6 +850,7 @@ function render(){moveDate??=today();
  ${page?`<div class="spread pagetitle"><h1>${pages[page]}</h1>${page===1?btn('Calendar','calendar()'):''}</div>`:''}
  ${[overview,activity,accounts,planner,movement,studyView][page]()}`;
  window.Pomodoro?.update();
+ if(page===5&&studyPane===2)window.GanapAnki?.mount();
  if(!page){
   const chart=$('weekBox');
   let origin;
@@ -1154,6 +1155,7 @@ function openGoalShortcut(){
   window.history.replaceState(null,'',window.location.pathname+window.location.search+'#compre');
   go(5);studySettings();return;
  }
+ if(window.location.hash==="#anki"){studyPane=2;go(5);return}
  if(window.location.hash==="#compre"){go(5);return}
  const request=goalRequest(window.location.hash);
  if(!request)return;
