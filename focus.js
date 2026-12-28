@@ -200,7 +200,8 @@ window.Pomodoro=(()=>{
  function loadSession(i,mode=db.reviews[i].mode){
   if(read())redraw();
   if(active())return show();
-  const x=db.reviews[i],k=suggested(mode);
+  const x=db.reviews[i],planned=!x.done&&planForStudy().rhythm?presets.findIndex(p=>p.work===x.min):-1;
+  const k=planned>=0?planned:suggested(mode);
   if(s.preset!==k)s.count=0;
   Object.assign(s,{subject:x.subject,mode,topic:x.topic,preset:k});
   storeClock();show();
@@ -336,5 +337,5 @@ window.Pomodoro=(()=>{
   dlg.addEventListener?.('close',tick);
   setInterval(tick,1000);
  }
- return {init,addRound,busy(){read();return active()},act,card,summary,options,suggest,loadSession,show,update,tick,stats};
+ return {rhythms:presets,init,addRound,busy(){read();return active()},act,card,summary,options,suggest,loadSession,show,update,tick,stats};
 })();
