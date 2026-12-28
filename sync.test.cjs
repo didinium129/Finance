@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
+ await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();breakCreditChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -595,4 +595,17 @@ async function freshChecks(){
  }
  assert(device(d.localStorage).js("db.studyPlan.freshFrom==='2027-02-04'&&valid(db)"));
  console.log('Fresh start preserves scores and minutes, closes earlier days and resumes normal pacing.');
+}
+function breakCreditChecks(){
+ const {js}=device();
+ const stats=(n=90)=>js(`(()=>{
+ const day='2027-02-05';
+ const p={...planForStudy(),from:'2027-02-01',exam:'2027-02-08',freshFrom:day,windowPercent:${n},rhythm:40};
+ const row={date:day,done:true,min:40,focusId:'test',breakSeconds:600};
+ return studyProgress([row,{...row,focusId:'prev',date:'2027-02-03'},{...row,focusId:'short',breakSeconds:95},{...row,done:false}],p,day);
+ })()`);
+ assert.equal(stats().todayMin,91);assert.equal(stats().logged,131);
+ assert.equal(stats().target,270);assert.equal(stats().need,179);assert.equal(stats().gap,0);
+ assert.equal(stats(100).target,300);assert.equal(stats(0).todayMin,80);
+ console.log('Recorded breaks, partial rests, fresh start and focus-only settings passed.');
 }
