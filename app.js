@@ -320,9 +320,11 @@ function pickTechnique(i){
  studyTool=i;$('techniques').innerHTML=techniqueView();
 }
 function techniqueView(){
- const [title,min,,tip]=studyTools[studyTool];
+ const [title,min,mode,tip]=studyTools[studyTool];
+ const plan=btn('Plan · '+min+' min','studyBlock(false)','outline');
+ const actions=mode===0?plan:'<div class="spread">'+plan+btn('Log '+title.toLowerCase(),'studyBlock(true)','primary')+'</div>';
  return '<div class="techTabs">'+[4,2,5,0,1,3].map(i=>`<button type="button" aria-pressed="${i===studyTool}" onclick="pickTechnique(${i})">${studyTools[i][0]}</button>`).join('')+'</div>'+
- '<p>'+tip+'</p>'+btn('Use in Pomodoro','Pomodoro.options(reviewModes[studyTools[studyTool][2]])','outline')+'<div class="spread">'+btn('Plan · '+min+' min','studyBlock(false)','outline')+btn('Log '+title.toLowerCase(),'studyBlock(true)','primary')+'</div>';
+ '<p>'+tip+'</p>'+btn('Use in Pomodoro','Pomodoro.options(reviewModes[studyTools[studyTool][2]])','outline')+actions;
 }
 function studyBlock(done){
  const [,min,mode]=studyTools[studyTool];
