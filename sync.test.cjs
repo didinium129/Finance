@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
+ await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -536,17 +536,18 @@ async function recallNoteChecks(){
  js("dlg.close();let now=Date.now();Date.now=()=>now");
  const snapshot=()=>js("JSON.stringify([db.reviews,topicQueue(db.reviews,today()),studyProgress(db.reviews,planForStudy(),today()),Pomodoro.stats()])");
  const before=snapshot();
- js("logRecall(0)");
+ assert.doesNotMatch(el('app').innerHTML,/Log recall/);
+ js("db.recallNotes=[{subject:'Surgery',topic:'Hernia',date:today(),correct:0,total:0,notes:'Old note'}];editRecallNote(0)");
  assert.doesNotMatch(el('dialog').innerHTML,/rmin|rstatus/);
  for(const [k,v] of Object.entries({recallDate:js('today()'),recallText:'<miss>',recallCorrect:'11',recallTotal:'10'}))el(k).value=v;
- await submit();assert(!js('db.recallNotes'));
+ await submit();assert(js('db.recallNotes[0].notes==="Old note"'));
  el('recallCorrect').value='10';await submit();
  assert.equal(snapshot(),before);
  assert(js("valid(db)&&db.recallNotes.length===1&&recallHistory().includes(esc('<miss>'))"));
  assert(!js("valid({...db,recallNotes:[{...db.recallNotes[0],correct:11}]})"));
  await phone.fire('tick');
  assert(phone.js("db.recallNotes[0].correct===10&&db.reviews.length===1&&topicQueue(db.reviews,today())[0].weak"));
- js("logRecall(-1,0)");el('recallText').value='Retry';await submit();
+ js("editRecallNote(0)");el('recallText').value='Retry';await submit();
  assert(js("db.recallNotes.length===1&&db.recallNotes[0].notes==='Retry'"));
  assert.equal(snapshot(),before);
  js("Pomodoro.loadSession(0,reviewModes[0]);Pomodoro.act('start');now+=1500000;Pomodoro.tick();Pomodoro.tick()");
@@ -554,4 +555,24 @@ async function recallNoteChecks(){
  const after=snapshot();
  js("deleteRecallNote(0)");assert.equal(snapshot(),after);assert(js('!db.recallNotes.length'));
  console.log('Recall notes, edits, deletion, sync and score isolation passed. Only the finished timer counted.');
+}
+
+function roundChecks(){
+ const {js}=device();
+ const budget=(n,k=40)=>js('focusBudget('+n+','+k+')');
+ for(const [m,f,r] of [[0,0,0],[30,25,5],[60,40,10],[120,80,20],[180,120,45],[240,160,55],[300,200,65],[480,320,110]]){
+  assert.deepEqual(Object.values(budget(m)).slice(2),[f,r,m-f-r]);
+ }
+ assert(js("Pomodoro.rhythms.every(p=>Array.from({length:721},(_,m)=>focusBudget(m,p.work)).every((z,m)=>z.focus+z.rest+z.free===m&&z.free>=0&&z.focus>=0))"));
+ js("db=blank();db.studyPlan={...planForStudy(),from:'2027-02-01',exam:'2027-02-08',schedule:2,rhythm:40,hours:37};");
+ const pace=rows=>js("studyProgress("+JSON.stringify(rows)+",planForStudy(),'2027-02-02')");
+ assert(js("valid(db)&&!valid({...db,studyPlan:{...db.studyPlan,rhythm:42}})"));
+ const missed=pace([]);
+ assert.equal(missed.target,160);assert.equal(missed.gap,160);assert.equal(missed.goal,1480);
+ const done=pace([{date:'2027-02-02',min:160,breakSeconds:3300,done:true}]);
+ assert.equal(done.logged,160);assert.equal(done.need,0);
+ assert.equal(done.targets.get('2027-02-06').min,320);
+ js("db.studyPlan.changes={'2027-02-02':{kind:'R',min:0}}");
+ assert.equal(pace([]).target,0);assert.equal(pace([]).goal,1320);
+ console.log('All timer rhythms, long breaks, daily caps, optional catch-up and rest days passed.');
 }
