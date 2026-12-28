@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
+ await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -575,4 +575,24 @@ function roundChecks(){
  js("db.studyPlan.changes={'2027-02-02':{kind:'R',min:0}}");
  assert.equal(pace([]).target,0);assert.equal(pace([]).goal,1320);
  console.log('All timer rhythms, long breaks, daily caps, optional catch-up and rest days passed.');
+}
+
+async function freshChecks(){
+ const d=device(),{js,submit,el}=d;
+ js("Date=class extends Date{constructor(...a){super(...(a.length?a:[Date.UTC(2027,1,4)]))}};demo=false;page=5;db=blank();db.studyPlan={...planForStudy(),schedule:2,from:'2027-02-01',exam:'2027-02-08',hours:37,goalMinutesExtra:0};db.reviews=[-3,-2,-1,0].map(i=>({date:shift(today(),i),subject:'Surgery',topic:'Test',mode:'Reading',min:30,notes:'',total:0,correct:0,done:true}));render()");
+ const entries=js('JSON.stringify(db.reviews)');
+ for(const rhythm of [0,40]){
+  js('db.studyPlan.rhythm='+rhythm+';delete db.studyPlan.freshFrom;freshStart()');await submit();
+  assert(js("valid(db)&&db.studyPlan.freshFrom===today()"));
+  assert.equal(js('JSON.stringify(db.reviews)'),entries);
+  const now=js('studyProgress(db.reviews,planForStudy(),today())');
+  assert.equal(now.gap,0);assert.equal(now.target,now.base);assert.equal(now.logged,120);
+  assert.equal(now.expected,90);assert.equal(now.need,now.base-30);
+  assert.equal(now.goal,90+(rhythm?1000:1500));
+  assert.equal(js('studyProgress(db.reviews,planForStudy(),shift(today(),1)).gap'),now.base-30);
+  js('studySwitch(1)');
+  assert.equal(el('app').innerHTML.split('✓ Complete').length-1,3);
+ }
+ assert(device(d.localStorage).js("db.studyPlan.freshFrom==='2027-02-04'&&valid(db)"));
+ console.log('Fresh start preserves scores and minutes, closes earlier days and resumes normal pacing.');
 }
