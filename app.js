@@ -342,24 +342,24 @@ function topicQueue(rows,now){
  }
  return [...topics].filter(([k])=>!scheduled.has(k)).map(([,x])=>x).sort((a,b)=>a.due.localeCompare(b.due)||Number(b.weak)-Number(a.weak));
 }
-// Keep notes outside reviews. Even a completed zero-minute review changes the queue and streak.
-function logRecall(i,edit=-1){
- const old=db.recallNotes?.[edit],x=old||db.reviews[i];
- modal(old?'Edit recall note':'Log recall',
+// Preserve access to notes saved before manual recall logging was retired.
+function editRecallNote(i){
+ const x=db.recallNotes?.[i];
+ if(!x)return;
+ modal('Edit recall note',
   '<div><small>'+esc(x.subject)+'</small><h3>'+esc(x.topic)+'</h3></div>'+
   note('For reference only. This won’t change your hours, accuracy or review schedule. Finish a Pomodoro for this topic to record progress.')+
-  input('Date','recallDate',old?.date||today(),'type="date" min="1900-01-01" max="'+today()+'" required')+
-  input('Notes / weak points','recallText',old?.notes,'maxlength="150" placeholder="What was hard to remember?"')+
-  '<div class="row">'+input('Correct (optional)','recallCorrect',old?.total?old.correct:'','type="number" min="0" max="9999"')+
-  input('Questions (optional)','recallTotal',old?.total||'','type="number" min="1" max="9999"')+'</div>',
+  input('Date','recallDate',x.date||today(),'type="date" min="1900-01-01" max="'+today()+'" required')+
+  input('Notes / weak points','recallText',x.notes,'maxlength="150" placeholder="What was hard to remember?"')+
+  '<div class="row">'+input('Correct (optional)','recallCorrect',x.total?x.correct:'','type="number" min="0" max="9999"')+
+  input('Questions (optional)','recallTotal',x.total||'','type="number" min="1" max="9999"')+'</div>',
   'Save note',()=>{
    const correct=val('recallCorrect'),total=val('recallTotal');
    if(!!correct!==!!total||+correct>+total)return error('Enter both score fields with correct answers no higher than questions, or leave both blank.');
    const d=clone(),entry={subject:x.subject,topic:x.topic,date:val('recallDate'),notes:val('recallText'),correct:+correct,total:+total};
-   d.recallNotes??=[];
-   if(old)d.recallNotes[edit]=entry;else d.recallNotes.push(entry);
+   d.recallNotes[i]=entry;
    commit(d,'Recall note saved · Progress unchanged');
-  },old?btn('Delete note','deleteRecallNote('+edit+')'):'');
+  },btn('Delete note','deleteRecallNote('+i+')'));
 }
 function deleteRecallNote(i){
  const d=clone();d.recallNotes.splice(i,1);commit(d,'Recall note removed');
@@ -369,7 +369,7 @@ function recallHistory(){
  if(!entries.length)return '';
  return '<details><summary>Recall notes · '+entries.length+'</summary>'+entries.map(x=>
   btn('<span>'+esc(x.topic)+'<small>'+esc(x.subject)+' · '+pretty(x.date)+(x.total?' · '+x.correct+'/'+x.total:'')+'</small>'+
-      (x.notes?'<small>'+esc(x.notes)+'</small>':'')+'</span><b>Edit ›</b>','logRecall(-1,'+x.i+')','studyTask')
+      (x.notes?'<small>'+esc(x.notes)+'</small>':'')+'</span><b>Edit ›</b>','editRecallNote('+x.i+')','studyTask')
  ).join('')+'</details>';
 }
 function spreadMissed(){
@@ -407,7 +407,7 @@ function studyDashboard(rows){
  const status=!left?'Goal reached':daysLeft<=0?'Plan ended':now<p.from?'Starts '+pretty(p.from):!z.available?'Adjust study days':!target?'Rest day':!need?'Today’s goal met':studyTime(need)+' left today';
  const pace=paceView(z,p,now);
  const todayList=planned.map(x=>'<div class="focusPlanned">'+btn('<span>'+esc(x.topic)+'<small>'+esc(x.mode)+'</small></span><b>'+studyTime(x.min)+' ›</b>','studyEdit('+x.i+',false,true)','studyTask')+btn('Timer','Pomodoro.loadSession('+x.i+')','outline')+'</div>').join('');
- const dueList=due.map(x=>'<div class="focusPlanned">'+btn('<span>'+esc(x.topic)+'<small>'+esc(x.subject)+' · '+(x.weak?'Retry misses':'Due '+pretty(x.due))+'</small></span><b>Log recall ›</b>','logRecall('+x.i+')','studyTask')+btn('Timer','Pomodoro.loadSession('+x.i+',reviewModes[0])','outline')+'</div>').join('');
+ const dueList=due.map(x=>btn('<span>'+esc(x.topic)+'<small>'+esc(x.subject)+' · '+(x.weak?'Retry misses':'Due '+pretty(x.due))+'</small></span><b>Timer ›</b>','Pomodoro.loadSession('+x.i+',reviewModes[0])','studyTask')).join('');
  const subjects=reviewSubjects.map(s=>{
   const sessions=z.done.filter(x=>x.subject===s),n=sum(sessions,x=>x.total);
   return '<div class="studySubject"><span>'+esc(s)+'</span><b>'+(sessions.length?studyTime(sum(sessions,x=>x.min)):'—')+'</b><small>'+(n?Math.round(100*sum(sessions,x=>x.correct)/n)+'%':'—')+'</small></div>';
@@ -435,7 +435,7 @@ function studyDashboard(rows){
  </div><div class="col">${hero}<section class="panel col"><h2>Study block</h2><div id="techniques" class="col">${techniqueView()}</div></section>
  <section class="panel col"><div class="spread"><h2>Spaced review</h2><b>${due.length} due</b></div>
  <p>Recall without notes after 1, 3, 7 and 14 days. Scores below 70% restart at one day.</p>
- ${dueList?'<p>Log recall saves a note only. Use Timer to track this topic.</p>'+dueList:'<div class="note">'+(queue.length?'Next · '+pretty(queue[0].due)+' · '+esc(queue[0].topic):'Complete a session to start a review schedule.')+'</div>'}
+ ${dueList||'<div class="note">'+(queue.length?'Next · '+pretty(queue[0].due)+' · '+esc(queue[0].topic):'Complete a session to start a review schedule.')+'</div>'}
  ${recallHistory()}</section></div></div>`;
 }
 function dutyWeek(first,rows){
