@@ -197,12 +197,12 @@ window.Pomodoro=(()=>{
    });
  }
  function suggest(mode){$('rhythm'+suggested(mode)).checked=true}
- function loadSession(i){
+ function loadSession(i,mode=db.reviews[i].mode){
   if(read())redraw();
   if(active())return show();
-  const x=db.reviews[i],k=suggested(x.mode);
+  const x=db.reviews[i],k=suggested(mode);
   if(s.preset!==k)s.count=0;
-  Object.assign(s,{subject:x.subject,mode:x.mode,topic:x.topic,preset:k});
+  Object.assign(s,{subject:x.subject,mode,topic:x.topic,preset:k});
   storeClock();show();
  }
  function show(){page=5;studyPane=0;render();$('focusSlot')?.scrollIntoView?.({block:'start'})}
