@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();breakCreditChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
+ await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();breakCreditChecks();await examSeriesChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -608,4 +608,28 @@ function breakCreditChecks(){
  assert.equal(stats().target,270);assert.equal(stats().need,179);assert.equal(stats().gap,0);
  assert.equal(stats(100).target,300);assert.equal(stats(0).todayMin,80);
  console.log('Recorded breaks, partial rests, fresh start and focus-only settings passed.');
+}
+async function examSeriesChecks(){
+ const d=device(),{js,submit,el}=d;
+ js(`demo=false;page=5;db=blank();
+ const daysOfTests=['2030-02-04','2030-02-05','2030-02-11'];
+ db.studyPlan={...planForStudy(),schedule:2,from:'2030-02-01',exam:daysOfTests[2],
+ hours:20,rhythm:40,windowPercent:90,
+ changes:Object.fromEntries(daysOfTests.map(day=>[day,{min:0,kind:'R',examSubject:''}]))};`);
+ assert(js("valid(db)&&daysOfTests.every(day=>studyProgress([],planForStudy(),day).target===0)"));
+ assert(js("studyProgress([],planForStudy(),'2030-02-06').target>0"));
+ const summary=day=>js("examSummary(planForStudy(),'"+day+"').countdown");
+ assert.equal(summary('2030-02-01'),'3 days left');
+ assert.equal(summary('2030-02-05'),'Exam day');
+ assert.equal(summary('2030-02-06'),'5 days left');
+ assert.equal(summary('2030-02-12'),'Exam passed');
+ js("editStudyDay('2030-02-04')");
+ assert.match(el('dialog').innerHTML,/paper2/);
+ el('paper0').value='IM <test>';el('paper2').value='Surgery';
+ await submit();
+ assert(js("valid(db)&&examSummary(planForStudy(),'2030-02-04').info.includes('IM &#60;test&#62;')"));
+ assert(device(d.localStorage).js("db.studyPlan.changes['2030-02-11'].examSubject==='Surgery'"));
+ assert(js("studyMix('2030-02-04').length===0"));
+ assert(js("examDates({...planForStudy(),changes:{}}).length===1"));
+ console.log('Multiple exam dates, zero targets, gaps, countdown, saved subjects and escaping passed.');
 }
