@@ -207,13 +207,18 @@ function focusBudget(windowMin,rhythm=40){
 }
 
 // Combine recorded rest once per day, without ever changing study records.
+function sessionRest(x){
+ return x.focusId?Math.floor((x.breakSeconds||0)/60):x.restMinutes||0;
+}
 function countedTime(p,rows){
  const seconds=new Map();
  let minutes=0;
  for(const x of rows){
   minutes+=x.min;
-  if(p.windowPercent&&x.done&&x.focusId&&x.breakSeconds&&x.date>=(p.freshFrom||p.from))
-   seconds.set(x.date,(seconds.get(x.date)||0)+x.breakSeconds);
+  if(p.windowPercent&&x.done&&x.date>=(p.freshFrom||p.from)){
+   if(x.focusId)seconds.set(x.date,(seconds.get(x.date)||0)+(x.breakSeconds||0));
+   else minutes+=sessionRest(x);
+  }
  }
  for(const n of seconds.values())minutes+=Math.floor(n/60);
  return minutes;
@@ -232,7 +237,7 @@ function describeWindow(p,min,inline=false){
  if(!p.rhythm||!Number.isInteger(min)||min<=0||min>720)return '';
  if(p.windowPercent){
   const m=focusLimit(p,min);
-  const desc=studyTime(min)+' window · '+studyTime(m)+' including timed breaks'+(m<min?' · '+studyTime(min-m)+' spare':'');
+  const desc=studyTime(min)+' window · '+studyTime(m)+' including logged breaks'+(m<min?' · '+studyTime(min-m)+' spare':'');
   return inline?desc:'<p>'+desc+'</p>';
  }
  const z=focusBudget(min,p.rhythm);
@@ -251,7 +256,7 @@ function breakPlan(){
  const preview=()=>studyProgress(db.reviews||[],next,now);
  function explain(){
   const z=preview();
-  $('breakPreview').textContent=studyTime(z.target)+' today · '+studyTime(z.goal)+' total including timed breaks. Your earlier days will be marked complete through '+pretty(shift(now,-1))+'.';
+  $('breakPreview').textContent=studyTime(z.target)+' today · '+studyTime(z.goal)+' total including logged breaks. Your earlier days will be marked complete through '+pretty(shift(now,-1))+'.';
  }
  modal('Count Pomodoro breaks',select('Daily target','breakChoice',['90% · leave a cushion','100% · full window'])+
  '<p id="breakPreview"></p>'+note('Your previous study time stays intact. Only breaks recorded in Ganap count from today. Missed time won’t raise your daily target.'),
@@ -279,7 +284,7 @@ function freshStart(){
 function studySettings(suggest=false){
  const p=planForStudy();
  const rhythm=p.windowPercent||p.rhythm||(suggest?90:0);
- const options='<label>Daily targets<select id="planRhythm"><option value="0">Custom focus hours</option>'+[90,100].map(n=>'<option value="'+n+'" '+(rhythm===n?'selected':'')+'>'+n+'% of window · count timed breaks</option>').join('')+Pomodoro.rhythms.map(r=>'<option value="'+r.work+'" '+(rhythm===r.work?'selected':'')+'>'+r.name+' · '+r.work+'/'+r.rest+' · focus only</option>').join('')+'</select></label>';
+ const options='<label>Daily targets<select id="planRhythm"><option value="0">Custom focus hours</option>'+[90,100].map(n=>'<option value="'+n+'" '+(rhythm===n?'selected':'')+'>'+n+'% of window · count logged breaks</option>').join('')+Pomodoro.rhythms.map(r=>'<option value="'+r.work+'" '+(rhythm===r.work?'selected':'')+'>'+r.name+' · '+r.work+'/'+r.rest+' · focus only</option>').join('')+'</select></label>';
  const hours=(label,k)=>input(label,k,p[k]/60,'type="number" min="0" max="12" step="0.25" required');
  modal('Exam plan',(demo?note('Sample mode. Use the browser with your saved data to keep this plan.'):'')+(previewRoster?note('Projected OB-GYN shifts loaded. Check them in Week.'):'')+
  input('First study day','studyFrom',p.from,'type="date" min="1900-01-01" max="2199-12-31" required')+
@@ -576,8 +581,12 @@ function spreadMissed(){
  },btn('Cancel','dlg.close()','outline'));
 }
 function studySwitch(i){studyPane=i;render()}
+function manualLog(){
+ studyEdit(-1,false,false,2,{manual:true,date:today(),done:true});
+}
 function studyTabs(){
- return '<div class="studyTabs">'+['Today','Week','Progress'].map((s,i)=>`<button aria-pressed="${studyPane===i}" onclick="studySwitch(${i})">${s}</button>`).join('')+'</div>';
+ return '<div class="studyTabs">'+['Today','Week','Progress'].map((s,i)=>`<button aria-pressed="${studyPane===i}" onclick="studySwitch(${i})">${s}</button>`).join('')+'</div>'+
+ '<div class="col" style="margin-bottom:14px">'+btn('+ Manual log','manualLog()','primary')+'</div>';
 }
 function studyDashboard(rows){
  const now=today(),p=planForStudy(),z=studyProgress(rows,p,now),s=studyDay(p,now);
@@ -609,7 +618,7 @@ function studyDashboard(rows){
  if(studyPane===2)return studyTabs()+`<div class="studyGrid"><div class="col"><section class="panel col" id="ankiPanel" aria-label="Anki"></section>${hero}${window.Pomodoro?.summary()||''}<section class="panel col"><h2>Study materials</h2>${materials}<p>${studyTime(left)} goal remaining · ${studyTime(Math.max(0,z.available-Math.min(focusLimit(p,s.min),todayMin)))} available</p>${pace}</section></div>
  <section class="panel col"><h2>Subjects · ${coverage}/12</h2><p>Completed time and question accuracy since ${pretty(p.from)}. Mixed sets don’t increase coverage.</p>${subjects}</section></div>`;
  return studyTabs()+`<div class="studyGrid"><div class="col"><div id="focusSlot">${window.Pomodoro?.card()||''}</div>
- <section class="panel col studyToday"><div class="spread"><h2>${status}</h2>${btn('+ Log','studyBlock(true)')}</div>
+ <section class="panel col studyToday"><div class="spread"><h2>${status}</h2></div>
  <progress aria-label="Today’s study time" value="${Math.min(target,todayMin)}" max="${target||1}"></progress>
  <p>${studyTime(todayMin)} ${p.windowPercent?'logged':'focus'}${target?' of '+studyTime(target):''}</p>
  ${p.windowPercent?'<p>'+studyTime(todayFocus)+' focus + '+studyTime(todayMin-todayFocus)+' recorded rest</p>':''}
@@ -652,7 +661,7 @@ function studyView(){
  const archived=history.filter(x=>!x.done&&x.date<fresh&&x.date>=first&&x.date<end);
  const week=all.filter(x=>x.date>=first&&x.date<end),done=week.filter(x=>x.done),late=all.filter(x=>!x.done&&x.date<first&&x.date<today());
  const total=sum(done,x=>x.total),correct=sum(done,x=>x.correct);
- const card=x=>'<article class="panel col studycard"><div class="spread"><b>'+pretty(x.date,{weekday:'short',month:'short',day:'numeric'})+' · '+studyTime(x.min)+'</b>'+btn('Edit','studyEdit('+x.i+')')+'</div><div><small>'+esc(x.subject)+' · '+esc(x.mode)+(x.bfEnded?' · Be Focused':x.focusId?' · Pomodoro':'')+'</small><h3>'+esc(x.topic)+'</h3>'+
+ const card=x=>'<article class="panel col studycard"><div class="spread"><b>'+pretty(x.date,{weekday:'short',month:'short',day:'numeric'})+' · '+studyTime(x.min)+(x.done&&sessionRest(x)?' focus + '+studyTime(sessionRest(x))+' rest':'')+'</b>'+btn('Edit','studyEdit('+x.i+')')+'</div><div><small>'+esc(x.subject)+' · '+esc(x.mode)+(x.bfEnded?' · Be Focused':x.focusId?' · Pomodoro':'')+'</small><h3>'+esc(x.topic)+'</h3>'+
  (x.done&&x.total?'<b>'+x.correct+'/'+x.total+' correct · '+Math.round(100*x.correct/x.total)+'%</b>':'')+
  (x.notes?'<p>'+esc(x.notes)+'</p>':'')+'</div><div class="spread">'+(x.done?btn('Review again','studyEdit('+x.i+',true)'):x.date<today()?btn('Move to today','studyAction('+x.i+',1)'):'<span>Planned</span>')+
  (x.date<=today()?btn(x.done?'✓ Reopen':'Log session','studyEdit('+x.i+',false,true)',x.done?'outline':'primary'):'')+'</div></article>';
@@ -670,16 +679,26 @@ function studyAction(i,kind){
 function studyEdit(i=-1,again=false,toggle=false,mode=0,preset={}){
  const old=db.reviews?.[i],x=old||preset,done=again?false:toggle?!x.done:!!x.done;
  const when=again?shift(x.date<today()?today():x.date,3):toggle&&done?today():x.date||reviewAnchor||today();
- modal(again?'Review again':(toggle&&done||preset.done)?'Log session':old?'Edit review':'Plan a review',
+ const timer=!!old?.focusId&&!again;
+ const duration='<div class="row">'+input('Focus (min)','rmin',preset.manual?'':x.min||(mode===2?45:25),'type="number" inputmode="numeric" min="1" max="1440" required placeholder="40"')+
+ (timer?'<p>Timer rest · '+studyTime(sessionRest(old))+'</p>':input('Rest (min)','rrest',again?'':x.restMinutes||'','type="number" inputmode="numeric" min="0" max="1439" placeholder="0"'))+'</div>'+
+ '<small id="studyDuration" aria-live="polite"></small>';
+ modal(preset.manual?'Manual study log':again?'Review again':(toggle&&done||preset.done)?'Log session':old?'Edit review':'Plan a review',
  select('Subject','rs',reviewSubjects,x.subject)+input('Topic','rt',x.topic,'required maxlength="120" placeholder="e.g. Preeclampsia"')+
  select('Study method','rm',reviewModes,x.mode||reviewModes[mode])+
  input('Date','rd',when,'type="date" min="1900-01-01" max="2199-12-31" required')+
- '<div class="row">'+input('Minutes','rmin',x.min||(mode===2?45:25),'type="number" min="1" max="1440" required')+select('Status','rstatus',['Planned','Completed'],done?'Completed':'Planned')+'</div>'+
+ (preset.manual?'<input id="rstatus" type="hidden" value="Completed">':select('Status','rstatus',['Planned','Completed'],done?'Completed':'Planned'))+
+ duration+(preset.manual?note('Only add time you haven’t already logged with a timer.'):'')+
  '<div class="row">'+input('Correct','rc',!again&&x.total?x.correct:'','type="number" min="0" max="9999"')+input('Questions','rq',!again&&x.total?x.total:'','type="number" min="1" max="9999"')+'</div>'+
  note('Scores are optional. Only completed sessions count towards study time and accuracy.')+
  input('Notes / weak points','rn',again?'':x.notes,'maxlength="150"'),'Save session',()=>{
  const d=clone(),entry={subject:val('rs'),topic:val('rt'),mode:val('rm'),date:val('rd'),min:+val('rmin'),done:val('rstatus')==='Completed',correct:+val('rc'),total:+val('rq'),notes:val('rn')};
- if(old?.focusId&&!again){
+ if(!timer&&entry.done){
+  const rest=+val('rrest');
+  if(!Number.isInteger(rest)||rest<0||entry.min+rest>1440)return error('Focus and rest must fit within one day.');
+  if(rest)entry.restMinutes=rest;
+ }
+ if(timer){
   entry.focusId=old.focusId;
   if(old.bfEnded)entry.bfEnded=old.bfEnded;
   if(old.breakSeconds!==undefined)entry.breakSeconds=old.breakSeconds;
@@ -690,7 +709,18 @@ function studyEdit(i=-1,again=false,toggle=false,mode=0,preset={}){
  if(!!val('rc')!==!!val('rq')||entry.correct>entry.total)return error('Enter both score fields with correct answers no higher than questions, or leave both blank.');
  d.reviews??=[];if(!old||again)d.reviews.push(entry);else d.reviews[i]=entry;
  reviewAnchor=entry.date;if(!entry.done)studyPane=1;commit(d,'Review saved')
- },old&&!again?btn('Delete session','studyAction('+i+',0)'):'')
+ },old&&!again?btn('Delete session','studyAction('+i+',0)'):'');
+ const p=planForStudy();
+ function updateDuration(){
+  const completed=val('rstatus')==='Completed';
+  if(!timer)$('rrest').disabled=!completed;
+  const focus=+val('rmin'),rest=timer?sessionRest(old):+val('rrest');
+  const counts=p.windowPercent&&val('rd')>=(p.freshFrom||p.from)&&val('rd')<p.exam;
+  $('studyDuration').textContent=!completed?'Add breaks when you finish.':!focus?'Enter focus time excluding breaks.':
+   studyTime(focus+rest)+' total · '+(counts?'includes rest toward your goal':'only focus counts as study');
+ }
+ $('editor').oninput=updateDuration;
+ updateDuration();
 }
 function moveTo(d){moveDate=d;render()}
 function movement(){
@@ -1292,7 +1322,7 @@ function valid(d){
   if(p.changes!==undefined&&(!p.changes||typeof p.changes!=='object'||Array.isArray(p.changes)||Object.entries(p.changes).some(([k,v])=>!dt(k)||!v||!capacity(v.min)||(v.examSubject!==undefined&&(typeof v.examSubject!=='string'||v.examSubject.length>100||v.min!==0))||!(v.kind===''||Object.hasOwn(dutyTypes,v.kind)))))return false;
  }
  if(p!==undefined&&!(p&&dt(p.from)&&dt(p.exam)&&p.from<p.exam&&studyDays(p.from,p.exam)<=730&&cycle(p.hours)&&p.hours<=9999&&goalMinutes(p)<=1440*studyDays(p.from,p.exam)&&n(p.saturday)&&p.saturday<=12))return false;
- return (d.reviews===undefined||(Array.isArray(d.reviews)&&d.reviews.every(x=>dt(x.date)&&txt(x.topic)&&txt(x.notes)&&reviewSubjects.includes(x.subject)&&reviewModes.includes(x.mode)&&(x.bfEnded===undefined||cycle(x.bfEnded))&&(x.focusId===undefined||txt(x.focusId))&&(x.breakSeconds===undefined||n(x.breakSeconds)&&x.breakSeconds<=1800)&&(x.untitled===undefined||typeof x.untitled==='boolean')&&cycle(x.min)&&typeof x.done==="boolean"&&n(x.correct)&&n(x.total)&&x.correct<=x.total)))&&(d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
+ return (d.reviews===undefined||(Array.isArray(d.reviews)&&d.reviews.every(x=>dt(x.date)&&txt(x.topic)&&txt(x.notes)&&reviewSubjects.includes(x.subject)&&reviewModes.includes(x.mode)&&(x.bfEnded===undefined||cycle(x.bfEnded))&&(x.focusId===undefined||txt(x.focusId))&&(x.breakSeconds===undefined||n(x.breakSeconds)&&x.breakSeconds<=1800)&&(x.restMinutes===undefined||!x.focusId&&n(x.restMinutes)&&x.min+x.restMinutes<=1440)&&(x.untitled===undefined||typeof x.untitled==='boolean')&&cycle(x.min)&&typeof x.done==="boolean"&&n(x.correct)&&n(x.total)&&x.correct<=x.total)))&&(d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
  d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name)&&(g.by===undefined||validGoalDate(g.by)))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&
