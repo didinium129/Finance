@@ -770,8 +770,10 @@ function addLiftSet(set){
  if(!set){row.querySelector('.reps').focus();row.querySelector('.reps').select()}
 }
 function movement(){
+ const base=db.bodyWeightBaseline;
  const first=start(moveDate),list=db.workouts||[],week=list.filter(x=>x.date>=first&&x.date<=shift(first,6)),done=week.filter(x=>x.done);
  return '<div class="col"><section class="panel col"><div class="spread"><div><h2>'+range(first)+'</h2><p>'+done.length+' of '+week.length+' sessions done · '+sum(done,x=>x.min)+' min</p></div>'+btn('Today','moveTo(today())','outline')+'</div>'+
+ (base&&Number.isFinite(base.kg)&&Number.isFinite(+date(base.date))?'<div class="spread"><small>Starting weight · '+pretty(base.date,{month:'short',day:'numeric',year:'numeric'})+'</small><b>'+base.kg+' kg</b></div>':'')+
  '<div class="mvweek"><button aria-label="Previous week" onclick="moveTo(shift(moveDate,-7))">‹</button>'+
  Array.from({length:7},(_,i)=>{const d=shift(first,i),xs=week.filter(x=>x.date===d);return '<button aria-pressed="'+(moveDate===d)+'" onclick="moveTo(shift(start(moveDate),'+i+'))">'+pretty(d,{weekday:'short'}).slice(0,2)+'<b>'+Number(d.slice(-2))+'</b><small>'+(xs.length?xs.every(x=>x.done)?'✓':'●':'·')+'</small></button>'}).join('')+
  '<button aria-label="Next week" onclick="moveTo(shift(moveDate,7))">›</button></div></section>'+
