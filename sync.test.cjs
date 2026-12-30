@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();breakCreditChecks();await examSeriesChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
+ await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();breakCreditChecks();await manualTimeChecks();await examSeriesChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -632,4 +632,19 @@ async function examSeriesChecks(){
  assert(js("studyMix('2030-02-04').length===0"));
  assert(js("examDates({...planForStudy(),changes:{}}).length===1"));
  console.log('Multiple exam dates, zero targets, gaps, countdown, saved subjects and escaping passed.');
+}
+async function manualTimeChecks(){
+ const d=device(),{js,submit,el}=d;
+ js("demo=false;page=5;db=blank();db.studyPlan={...planForStudy(),from:shift(today(),-1),exam:shift(today(),9),hours:20,schedule:2,rhythm:40,windowPercent:90,freshFrom:today()};manualLog()");
+ for(const [k,v] of Object.entries({rs:'Surgery',rt:'Sample',rm:'Reading',rd:js('today()'),rmin:'40',rrest:'10',rstatus:'Completed'}))el(k).value=v;
+ await submit();
+ assert(js('valid(db)&&db.reviews[0].min===40&&!db.reviews[0].focusId'));
+ assert(js('studyProgress(db.reviews,planForStudy(),today()).todayMin===50'));
+ assert(js('countedTime({...planForStudy(),windowPercent:0},db.reviews)===40'));
+ assert(device(d.localStorage).js("db.reviews[0].restMinutes===10"));
+ js('studyEdit(0)');el('rrest').value='20';await submit();
+ assert(js('db.reviews.length===1&&countedTime(planForStudy(),db.reviews)===60'));
+ js('studyEdit(0)');el('rrest').value='0';await submit();
+ assert(js('!db.reviews[0].restMinutes&&countedTime(planForStudy(),db.reviews)===40'));
+ console.log('Manual focus, rest, persistence, editing, clearing and focus-only credit passed.');
 }
