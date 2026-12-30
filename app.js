@@ -769,6 +769,38 @@ function addLiftSet(set){
  list.appendChild(row);
  if(!set){row.querySelector('.reps').focus();row.querySelector('.reps').select()}
 }
+const gymClock={duration:90,elapsed:0,start:null};
+function gymTime(){
+ const t=gymClock;
+ const ms=t.elapsed+(t.start===null?0:Date.now()-t.start);
+ const n=t.duration?Math.max(0,Math.ceil(t.duration-ms/1000)):Math.floor(ms/1000);
+ return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+}
+function gymPanel(){
+ const t=gymClock;
+ return '<section class="panel col" id="gymClock"><div class="spread"><h3>'+(t.duration?'Rest timer':'Stopwatch')+'</h3><strong id="gymDigits" style="font: bold 1.65rem var(--mono)">'+gymTime()+'</strong></div>'+
+ '<div class="pplchoices">'+[60,90,120,180,0].map(n=>'<button type="button" aria-pressed="'+(n===t.duration)+'" onclick="gymAction('+n+')">'+(n===0?'Count up':n===90?'90s':n/60+'m')+'</button>').join('')+'</div>'+
+ '<div class="row">'+btn(t.start!==null?'Pause':t.elapsed?'Resume':'Start','gymAction()','primary')+btn('Reset','gymAction(-1)','outline')+'</div></section>';
+}
+function gymAction(n){
+ const t=gymClock;
+ if(n!==undefined){
+  if(n>=0)t.duration=n;
+  t.start=null;t.elapsed=0;
+ }else if(t.start===null)t.start=Date.now();
+ else{t.elapsed+=Date.now()-t.start;t.start=null}
+ if(page===4)$('gymClock').outerHTML=gymPanel();
+}
+function gymTick(){
+ if(gymClock.start===null)return;
+ const time=gymTime();
+ if(gymClock.duration&&time==='0:00'){
+  gymAction(-1);
+  toast('Rest complete!');
+  if(page===4)$('gymDigits').textContent='Done!';
+ }else if(page===4)$('gymDigits').textContent=time;
+}
+setInterval(gymTick,500);
 let hideRoutines=false;
 try{hideRoutines=localStorage.getItem('ganap.hideRoutines')==='1'}catch{}
 function toggleRoutines(){
@@ -785,7 +817,7 @@ function movement(){
  '<div class="mvweek"><button aria-label="Previous week" onclick="moveTo(shift(moveDate,-7))">‹</button>'+
  Array.from({length:7},(_,i)=>{const d=shift(first,i),xs=week.filter(x=>x.date===d);return '<button aria-pressed="'+(moveDate===d)+'" onclick="moveTo(shift(start(moveDate),'+i+'))">'+pretty(d,{weekday:'short'}).slice(0,2)+'<b>'+Number(d.slice(-2))+'</b><small>'+(xs.length?xs.every(x=>x.done)?'✓':'●':'·')+'</small></button>'}).join('')+
  '<button aria-label="Next week" onclick="moveTo(shift(moveDate,7))">›</button></div></section>'+
- '<div class="spread"><h2>'+pretty(moveDate,{weekday:'long',month:'short',day:'numeric'})+'</h2>'+btn('+ Workout','moveEdit()','primary')+'</div>'+
+ gymPanel()+'<div class="spread"><h2>'+pretty(moveDate,{weekday:'long',month:'short',day:'numeric'})+'</h2>'+btn('+ Workout','moveEdit()','primary')+'</div>'+
  (list.map((x,i)=>x.date!==moveDate?'':'<section class="panel col"><div class="spread"><h3>'+esc(x.name)+' · '+x.min+' min</h3>'+btn('Edit','moveEdit('+i+')')+'</div>'+
  x.steps.map((s,j)=>liftRow(i,j,s,x.date)).join('')+
  (x.notes?note(esc(x.notes)):'')+'<div class="spread">'+btn('Copy to…','moveEdit('+i+',true)')+btn(x.done?'✓ Completed · Reopen':'Finish workout','moveCheck('+i+')',x.done?'outline':'primary')+'</div></section>').join('')||
