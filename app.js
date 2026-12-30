@@ -770,6 +770,64 @@ function addLiftSet(set){
  if(!set){row.querySelector('.reps').focus();row.querySelector('.reps').select()}
 }
 const gymClock={duration:90,elapsed:0,start:null};
+let gymAudio,gymLock;
+function primeGymAudio(){
+ try{
+  const C=window.AudioContext||window.webkitAudioContext;
+  if(C){gymAudio??=new C();gymAudio.resume().catch(()=>{})}
+ }catch{}
+}
+async function gymScreen(){
+ const needed=()=>gymClock.start!==null&&gymClock.duration&&!document.hidden;
+ if(!needed()){gymLock?.release().catch(()=>{});gymLock=null;return}
+ if(!navigator.wakeLock||gymLock&&!gymLock.released)return;
+ try{
+  const lock=await navigator.wakeLock.request('screen');
+  if(needed())gymLock=lock;else await lock.release();
+ }catch{}
+}
+document.addEventListener('visibilitychange',()=>{gymTick();gymScreen()});
+async function enableGymAlerts(){
+ try{
+  if(await Notification.requestPermission()==='granted'){
+   if(navigator.serviceWorker)await navigator.serviceWorker.register('./gym-alert.js');
+   toast('Notifications allowed. Tap Test alert to check.')
+  }else toast('Device alerts off. Check browser permissions.');
+ }catch{toast('Device alerts unavailable. Keep Ganap open.')}
+ if(page===4)$('gymClock').outerHTML=gymPanel();
+}
+async function gymNotify(test=false){
+ const msg=test?'Test alert':'Rest complete! Ready for your next set?';
+ toast(msg);
+ try{navigator.vibrate?.([250,120,250])}catch{}
+ try{
+  if(gymAudio){
+   gymAudio.resume().catch(()=>{});
+   for(const delay of [0,.32,.64]){
+    const o=gymAudio.createOscillator(),g=gymAudio.createGain(),at=gymAudio.currentTime+delay;
+    o.frequency.value=880;g.gain.setValueAtTime(.001,at);g.gain.linearRampToValueAtTime(.25,at+.015);
+    g.gain.exponentialRampToValueAtTime(.001,at+.26);
+    o.connect(g);g.connect(gymAudio.destination);o.start(at);o.stop(at+.27);
+   }
+  }
+ }catch{}
+ if(window.Notification?.permission!=='granted')return;
+ try{
+  if(navigator.serviceWorker){
+   await navigator.serviceWorker.register('./gym-alert.js');
+   const sw=await navigator.serviceWorker.ready;
+   await sw.showNotification('Ganap · Workout',{body:msg});
+   return;
+  }
+ }catch{}
+ try{new Notification('Ganap · Workout',{body:msg})}catch{toast('Device alert unavailable. Keep Ganap open.')}
+}
+function gymAlerts(){
+ const permission=window.Notification?.permission;
+ return '<div class="spread">'+btn('Test alert','primeGymAudio();gymNotify(true)','outline')+
+ (permission==='default'?btn('Enable notifications','enableGymAlerts()','outline'):
+ '<small>'+(permission==='granted'?'Notifications allowed':permission==='denied'?'Notifications blocked in settings':'In-app alerts only')+'</small>')+'</div><small>Keep Ganap open and volume up for the chime.</small>';
+}
 function gymTime(){
  const t=gymClock;
  const ms=t.elapsed+(t.start===null?0:Date.now()-t.start);
@@ -780,15 +838,16 @@ function gymPanel(){
  const t=gymClock;
  return '<section class="panel col" id="gymClock"><div class="spread"><h3>'+(t.duration?'Rest timer':'Stopwatch')+'</h3><strong id="gymDigits" style="font: bold 1.65rem var(--mono)">'+gymTime()+'</strong></div>'+
  '<div class="pplchoices">'+[60,90,120,180,0].map(n=>'<button type="button" aria-pressed="'+(n===t.duration)+'" onclick="gymAction('+n+')">'+(n===0?'Count up':n===90?'90s':n/60+'m')+'</button>').join('')+'</div>'+
- '<div class="row">'+btn(t.start!==null?'Pause':t.elapsed?'Resume':'Start','gymAction()','primary')+btn('Reset','gymAction(-1)','outline')+'</div></section>';
+ '<div class="row">'+btn(t.start!==null?'Pause':t.elapsed?'Resume':'Start','gymAction()','primary')+btn('Reset','gymAction(-1)','outline')+'</div>'+(t.duration?gymAlerts():'')+'</section>';
 }
 function gymAction(n){
  const t=gymClock;
  if(n!==undefined){
   if(n>=0)t.duration=n;
   t.start=null;t.elapsed=0;
- }else if(t.start===null)t.start=Date.now();
+ }else if(t.start===null){if(t.duration)primeGymAudio();t.start=Date.now()}
  else{t.elapsed+=Date.now()-t.start;t.start=null}
+ gymScreen();
  if(page===4)$('gymClock').outerHTML=gymPanel();
 }
 function gymTick(){
@@ -796,7 +855,7 @@ function gymTick(){
  const time=gymTime();
  if(gymClock.duration&&time==='0:00'){
   gymAction(-1);
-  toast('Rest complete!');
+  gymNotify();
   if(page===4)$('gymDigits').textContent='Done!';
  }else if(page===4)$('gymDigits').textContent=time;
 }
