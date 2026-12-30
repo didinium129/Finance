@@ -769,6 +769,14 @@ function addLiftSet(set){
  list.appendChild(row);
  if(!set){row.querySelector('.reps').focus();row.querySelector('.reps').select()}
 }
+let hideRoutines=false;
+try{hideRoutines=localStorage.getItem('ganap.hideRoutines')==='1'}catch{}
+function toggleRoutines(){
+ hideRoutines=!hideRoutines;
+ try{localStorage.setItem('ganap.hideRoutines',hideRoutines?'1':'0')}catch{}
+ render();
+ $('routineToggle')?.focus?.({preventScroll:true});
+}
 function movement(){
  const base=db.bodyWeightBaseline;
  const first=start(moveDate),list=db.workouts||[],week=list.filter(x=>x.date>=first&&x.date<=shift(first,6)),done=week.filter(x=>x.done);
@@ -782,7 +790,8 @@ function movement(){
  x.steps.map((s,j)=>liftRow(i,j,s,x.date)).join('')+
  (x.notes?note(esc(x.notes)):'')+'<div class="spread">'+btn('Copy to…','moveEdit('+i+',true)')+btn(x.done?'✓ Completed · Reopen':'Finish workout','moveCheck('+i+')',x.done?'outline':'primary')+'</div></section>').join('')||
  '<section class="panel col"><div class="cardInfo">'+sprite('leaf')+'<div><h3>Open day</h3><p>Keep it for rest or pick a routine below.</p></div></div></section>')+
- '<section id="ppl" class="panel col">'+pplPanel()+'</section><h2>Quick routines</h2><div class="row">'+routines.slice(0,4).map(([n,m],i)=>btn(sprite(['lift','health','leaf','lift'][i])+'<span>'+n+'<br><small>'+m+' min</small></span>','moveEdit(-1,false,'+i+')','outline mvpick')).join('')+'</div></div>'
+ '<button id="routineToggle" type="button" class="outline" aria-expanded="'+!hideRoutines+'" onclick="toggleRoutines()">'+(hideRoutines?'Show workout routines ▾':'Hide workout routines ▴')+'</button>'+
+ (hideRoutines?'': '<section id="ppl" class="panel col">'+pplPanel()+'</section><h2>Quick routines</h2><div class="row">'+routines.slice(0,4).map(([n,m],i)=>btn(sprite(['lift','health','leaf','lift'][i])+'<span>'+n+'<br><small>'+m+' min</small></span>','moveEdit(-1,false,'+i+')','outline mvpick')).join('')+'</div>')+ '</div>'
 }
 function moveCheck(i,j){
  const d=clone(),x=d.workouts[i];
