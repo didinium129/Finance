@@ -348,7 +348,7 @@ async function weeklyIncomeChecks(){
  await liveChecks();
  await weeklyResetChecks();
  await allowanceChecks();
- await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();breakCreditChecks();await manualTimeChecks();await examSeriesChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
+ await weeklyIncomeChecks();await studyChecks();await recallNoteChecks();roundChecks();await freshChecks();breakCreditChecks();await liftChecks();await manualTimeChecks();await examSeriesChecks();await rotationChecks();balanceChecks();await focusChecks();await beFocusedChecks();
 })().catch(e=>{console.error(e);process.exitCode=1})
 
 async function studyChecks(){
@@ -647,4 +647,21 @@ async function manualTimeChecks(){
  js('studyEdit(0)');el('rrest').value='0';await submit();
  assert(js('!db.reviews[0].restMinutes&&countedTime(planForStudy(),db.reviews)===40'));
  console.log('Manual focus, rest, persistence, editing, clearing and focus-only credit passed.');
+}
+async function liftChecks(){
+ const {js,el,submit}=device();
+ js("demo=false;db=blank();go(4);moveEdit();appendLift(0)");
+ assert.equal(el('mvsteps').value,'Pull-ups');
+ for(const [id,v] of Object.entries({mvname:'Upper',mvdate:js("today()"),mvmin:'45',mvnotes:''}))el(id).value=v;
+ await submit();
+ js("document.createElement=()=>({querySelector:()=>({})});$('setList').appendChild=()=>{};liftEditor(0,0);$('setList').children=[8,7].map(n=>({querySelector:k=>({value:k==='.kg'?0:n})}))");
+ await submit();
+ assert(js("valid(db)&&db.workouts[0].steps[0].sets[1].reps===7"));
+ assert(js("liftHistory('pull-ups',shift(today(),1)).length===1"));
+ js("moveEdit(0)");await submit();
+ assert(js("db.workouts[0].steps[0].sets.length===2"));
+ js("moveEdit(0,true)");await submit();
+ assert(js("!db.workouts[1].steps[0].sets&&valid(db)"));
+ assert(js("pplDays.length===6&&pplDays.every((_,i)=>{pplDay=i;return pplPlan()[2].length>=7})"));
+ console.log('Set logging, history, edits, fresh copies and splits passed');
 }

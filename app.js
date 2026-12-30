@@ -55,6 +55,12 @@ const pplDays=[
  ['Standing dumbbell calf raise','Machine calf raise','12–20'],
  ['Dead bug','Dead bug','8–10']]]
 ];
+{
+ const [push,pull,legs]=pplDays.map(day=>day[2]);
+ pplDays.push(['Full Body','Legs, back, chest & core',[legs[0],pull[0],push[0],legs[1],pull[1],legs[5]]],
+ ['Upper','Back, chest, shoulders & arms',[pull[0],push[0],pull[1],push[1],pull[4],push[4]]],
+ ['Lower','Quads, hips, hamstrings & calves',[legs[0],legs[1],legs[3],legs[2],legs[4]]]);
+}
 let pplPlace=0,pplLong=0,pplDay=0;
 function pplPlan(){
  const [title,,moves]=pplDays[pplDay],minutes=pplLong?75:60;
@@ -76,8 +82,8 @@ function pplSwitch(group,index){
 function pplPanel(){
  const [title,minutes,steps]=pplPlan();
  const choices=(group,items,active)=>'<div class="pplchoices">'+items.map((x,i)=>'<button type="button" aria-pressed="'+(i===active)+'" onclick="pplSwitch('+group+','+i+')">'+x+'</button>').join('')+'</div>';
- return '<div class="cardInfo">'+sprite('lift')+'<h2>Push / Pull / Legs</h2></div>'+
- choices(0,['Home · dumbbells','Gym'],pplPlace)+choices(1,['Return · 60 min','Standard · 75 min'],pplLong)+choices(2,['Push','Pull','Legs'],pplDay)+
+ return '<div class="cardInfo">'+sprite('lift')+'<h2>Workout routines</h2></div>'+
+ choices(0,['Home · dumbbells','Gym'],pplPlace)+choices(1,['Return · 60 min','Standard · 75 min'],pplLong)+choices(2,pplDays.map(x=>x[0]),pplDay)+
  '<div><h3>'+pplDays[pplDay][1]+'</h3><small>'+(pplPlace?'Gym equipment':'Dumbbells and floor space only')+' · '+minutes+' min planned</small></div>'+
  steps.map((s,i)=>{const [name,...rest]=s.split(' · ');return '<div class="pplline"><b>'+name+'</b><br>'+rest.join(' · ')+'</div>'}).join('')+
  btn('Plan '+pplDays[pplDay][0]+' for '+pretty(moveDate),'moveEdit(-1,false,5)','primary')+
@@ -723,6 +729,46 @@ function studyEdit(i=-1,again=false,toggle=false,mode=0,preset={}){
  updateDuration();
 }
 function moveTo(d){moveDate=d;render()}
+const liftName=text=>text.split(' · ')[0].trim();
+const liftKey=text=>liftName(text).toLowerCase().replace(/[ -]+/g,' ');
+const setLabel=sets=>sets.map(s=>s.reps+(s.kg?' × '+s.kg+' kg':' reps')).join(' / ');
+function liftHistory(text,date){
+ return (db.workouts||[]).filter(w=>w.date<date).flatMap(w=>w.steps.filter(s=>s.sets?.length&&liftKey(s.text)===liftKey(text)).map(s=>({date:w.date,sets:s.sets}))).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
+}
+function liftRow(i,j,s,date){
+ const history=liftHistory(s.text,date),last=history[0];
+ return '<div>'+btn((s.ok?'☑ ':'☐ ')+esc(s.text),'moveCheck('+i+','+j+')','mvstep'+(s.ok?' tick':''))+
+ (/^(Warm.up|Easy walk|Steady walk)/i.test(s.text)?'':'<div class="spread"><small>'+(s.sets?.length?esc(setLabel(s.sets)):'')+'</small>'+
+ (date<=today()?btn(s.sets?.length?'Edit sets':'+ Log sets','liftEditor('+i+','+j+')','outline'):'')+'</div>'+
+ (last?'<small>Last · '+pretty(last.date)+' · '+esc(setLabel(last.sets))+'</small>':''))+'</div>';
+}
+function liftEditor(i,j){
+ const w=db.workouts[i],s=w.steps[j],history=liftHistory(s.text,w.date);
+ if(w.date>today())return;
+ modal(liftName(s.text), (history.length?'<div class="note">Last · '+pretty(history[0].date)+' · '+esc(setLabel(history[0].sets))+'</div>':'')+
+ '<small>Reps per set · Leave kg blank for bodyweight.</small><div class="col" id="setList"></div>'+
+ btn('+ Add set','addLiftSet()','outline')+
+ (history.length>1?'<details><summary>Recent sessions</summary>'+history.map(h=>'<p>'+pretty(h.date)+' · '+esc(setLabel(h.sets))+'</p>').join('')+'</details>':''),
+ 'Save sets',()=>{
+ const sets=Array.from($('setList').children,row=>({reps:+row.querySelector('.reps').value,kg:+row.querySelector('.kg').value}));
+ if(!sets.length)return error('Add a set first.');
+ const d=clone(),step=d.workouts[i].steps[j];
+ step.sets=sets;step.ok=true;commit(d,'Sets saved');
+ },s.sets?.length?btn('Clear sets','clearLift('+i+','+j+')'):'');
+ for(const set of s.sets||[{}])addLiftSet(set);
+}
+function clearLift(i,j){
+ const d=clone(),w=d.workouts[i];delete w.steps[j].sets;w.steps[j].ok=false;w.done=false;commit(d,'Sets cleared');
+}
+function addLiftSet(set){
+ const list=$('setList'),prev=list.lastElementChild;
+ const row=document.createElement('div');row.className='spread';
+ row.innerHTML='<label>Reps<input class="reps" type="number" inputmode="numeric" required min="1" max="9999"></label><label>kg<input class="kg" type="number" inputmode="decimal" min="0" max="9999" step="any"></label><button type="button" class="outline" aria-label="Remove set" onclick="this.parentElement.remove()">×</button>';
+ row.querySelector('.reps').value=set?.reps||prev?.querySelector('.reps').value||'';
+ row.querySelector('.kg').value=set?.kg||prev?.querySelector('.kg').value||'';
+ list.appendChild(row);
+ if(!set){row.querySelector('.reps').focus();row.querySelector('.reps').select()}
+}
 function movement(){
  const first=start(moveDate),list=db.workouts||[],week=list.filter(x=>x.date>=first&&x.date<=shift(first,6)),done=week.filter(x=>x.done);
  return '<div class="col"><section class="panel col"><div class="spread"><div><h2>'+range(first)+'</h2><p>'+done.length+' of '+week.length+' sessions done · '+sum(done,x=>x.min)+' min</p></div>'+btn('Today','moveTo(today())','outline')+'</div>'+
@@ -731,7 +777,7 @@ function movement(){
  '<button aria-label="Next week" onclick="moveTo(shift(moveDate,7))">›</button></div></section>'+
  '<div class="spread"><h2>'+pretty(moveDate,{weekday:'long',month:'short',day:'numeric'})+'</h2>'+btn('+ Workout','moveEdit()','primary')+'</div>'+
  (list.map((x,i)=>x.date!==moveDate?'':'<section class="panel col"><div class="spread"><h3>'+esc(x.name)+' · '+x.min+' min</h3>'+btn('Edit','moveEdit('+i+')')+'</div>'+
- x.steps.map((s,j)=>btn((s.ok?'☑ ':'☐ ')+esc(s.text),'moveCheck('+i+','+j+')','mvstep'+(s.ok?' tick':''))).join('')+
+ x.steps.map((s,j)=>liftRow(i,j,s,x.date)).join('')+
  (x.notes?note(esc(x.notes)):'')+'<div class="spread">'+btn('Copy to…','moveEdit('+i+',true)')+btn(x.done?'✓ Completed · Reopen':'Finish workout','moveCheck('+i+')',x.done?'outline':'primary')+'</div></section>').join('')||
  '<section class="panel col"><div class="cardInfo">'+sprite('leaf')+'<div><h3>Open day</h3><p>Keep it for rest or pick a routine below.</p></div></div></section>')+
  '<section id="ppl" class="panel col">'+pplPanel()+'</section><h2>Quick routines</h2><div class="row">'+routines.slice(0,4).map(([n,m],i)=>btn(sprite(['lift','health','leaf','lift'][i])+'<span>'+n+'<br><small>'+m+' min</small></span>','moveEdit(-1,false,'+i+')','outline mvpick')).join('')+'</div></div>'
@@ -743,14 +789,19 @@ function moveCheck(i,j){
  else{const s=x.steps[j];s.ok=!s.ok;if(!s.ok)x.done=false}
  commit(d,j==null&&x.done?'Workout complete!':'Progress saved')
 }
+function appendLift(n){
+ if(!val('mvname'))$('mvname').value='Pull';
+ $('mvsteps').value=[val('mvsteps'),n?'Neutral-grip lat pulldown':'Pull-ups'].filter(Boolean).join('\n');
+}
 function moveEdit(i=-1,copy=false,r=4){
  const old=db.workouts?.[i], [name,min,steps]=r===5?pplPlan():routines[r],x=old||{name:r===4?'':name,min,steps:steps.map(text=>({text}))};
  modal(copy?'Copy workout':old?'Edit workout':'Plan workout',
+ (!old&&r===4?'<div class="pplchoices">'+pplDays.map(([title],n)=>btn(title,"$('mvname').value=pplDays["+n+"][0]")).join('')+'</div>'+btn('+ Pull-ups', 'appendLift(0)','outline')+btn('+ Lat pulldown','appendLift(1)','outline'):'')+
  '<label>Workout name<input id="mvname" maxlength="70" required value="'+esc(x.name)+'"></label><div class="row"><label>Date<input type="date" id="mvdate" required min="1900-01-01" max="2199-12-31" value="'+(copy?shift(moveDate,7):moveDate)+'"></label><label>Minutes<input id="mvmin" type="number" min="1" max="1440" required value="'+x.min+'"></label></div><label>Exercises · one per line<textarea rows="8" maxlength="3000" id="mvsteps" placeholder="Squats · 2 × 8">'+esc(x.steps.map(s=>s.text).join('\n'))+'</textarea></label><label>Notes<input id="mvnotes" maxlength="300" placeholder="Weights, reps or how you felt" value="'+esc(copy?'':x.notes)+'"></label>',
  'Save workout',()=>{
  const d=clone(),date=val('mvdate'),name=val('mvname').trim();
  if(!name)return error('Enter a workout name.');
- const pool=copy?[]:[...x.steps],item={name,date,min:+val('mvmin'),notes:val('mvnotes'),done:!!x.done&&!copy&&date<=today(),steps:val('mvsteps').split('\n').map(t=>t.trim()).filter(Boolean).map(text=>{const k=pool.findIndex(s=>s.text===text);return {text,ok:k>=0&&date<=today()&&!!pool.splice(k,1)[0].ok}})};
+ const pool=copy?[]:[...x.steps],item={name,date,min:+val('mvmin'),notes:val('mvnotes'),done:!!x.done&&!copy&&date<=today(),steps:val('mvsteps').split('\n').map(t=>t.trim()).filter(Boolean).map(text=>{const k=pool.findIndex(s=>s.text===text);const prev=k>=0?pool.splice(k,1)[0]:null;return {...prev,text,ok:date<=today()&&!!prev?.ok}})};
  d.workouts??=[];if(copy||!old)d.workouts.push(item);else d.workouts[i]=item;
  moveDate=date;commit(d,'Workout saved')
  },old&&!copy?btn('Delete workout','moveDelete('+i+')','link'):'')
@@ -1322,7 +1373,7 @@ function valid(d){
   if(p.changes!==undefined&&(!p.changes||typeof p.changes!=='object'||Array.isArray(p.changes)||Object.entries(p.changes).some(([k,v])=>!dt(k)||!v||!capacity(v.min)||(v.examSubject!==undefined&&(typeof v.examSubject!=='string'||v.examSubject.length>100||v.min!==0))||!(v.kind===''||Object.hasOwn(dutyTypes,v.kind)))))return false;
  }
  if(p!==undefined&&!(p&&dt(p.from)&&dt(p.exam)&&p.from<p.exam&&studyDays(p.from,p.exam)<=730&&cycle(p.hours)&&p.hours<=9999&&goalMinutes(p)<=1440*studyDays(p.from,p.exam)&&n(p.saturday)&&p.saturday<=12))return false;
- return (d.reviews===undefined||(Array.isArray(d.reviews)&&d.reviews.every(x=>dt(x.date)&&txt(x.topic)&&txt(x.notes)&&reviewSubjects.includes(x.subject)&&reviewModes.includes(x.mode)&&(x.bfEnded===undefined||cycle(x.bfEnded))&&(x.focusId===undefined||txt(x.focusId))&&(x.breakSeconds===undefined||n(x.breakSeconds)&&x.breakSeconds<=1800)&&(x.restMinutes===undefined||!x.focusId&&n(x.restMinutes)&&x.min+x.restMinutes<=1440)&&(x.untitled===undefined||typeof x.untitled==='boolean')&&cycle(x.min)&&typeof x.done==="boolean"&&n(x.correct)&&n(x.total)&&x.correct<=x.total)))&&(d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
+ return (d.reviews===undefined||(Array.isArray(d.reviews)&&d.reviews.every(x=>dt(x.date)&&txt(x.topic)&&txt(x.notes)&&reviewSubjects.includes(x.subject)&&reviewModes.includes(x.mode)&&(x.bfEnded===undefined||cycle(x.bfEnded))&&(x.focusId===undefined||txt(x.focusId))&&(x.breakSeconds===undefined||n(x.breakSeconds)&&x.breakSeconds<=1800)&&(x.restMinutes===undefined||!x.focusId&&n(x.restMinutes)&&x.min+x.restMinutes<=1440)&&(x.untitled===undefined||typeof x.untitled==='boolean')&&cycle(x.min)&&typeof x.done==="boolean"&&n(x.correct)&&n(x.total)&&x.correct<=x.total)))&&(d.workouts===undefined||(Array.isArray(d.workouts)&&d.workouts.every(x=>dt(x.date)&&txt(x.name)&&cycle(x.min)&&typeof x.notes==='string'&&typeof x.done==='boolean'&&Array.isArray(x.steps)&&x.steps.every(s=>typeof s.text==='string'&&typeof s.ok==='boolean'&&(s.sets===undefined||Array.isArray(s.sets)&&s.sets.every(t=>t&&cycle(t.reps)&&t.reps<=9999&&Number.isFinite(t.kg)&&t.kg>=0&&t.kg<=9999))))))&&d.v===1&&(d.weekReset===undefined||(d.weekReset&&dt(d.weekReset.date)&&d.weekReset.date<=today()&&cycle(d.weekReset.cycle)))&&(d.deductMetrobank===undefined||typeof d.deductMetrobank==='boolean')&&txt(d.name??'')&&cash.includes(d.last)&&Number.isInteger(d.start)&&days[d.start]&&
  n(d.week)&&n(d.daily)&&d.open.length===5&&d.open.every(n)&&d.due.length===2&&d.due.every(p=>(!p.date||dt(p.date))&&n(p.a??0))&&
  typeof d.limits==='object'&&Object.values(d.limits).every(n)&&
  d.goals.every(g=>n(g.a)&&n(g.target)&&g.target&&txt(g.name)&&(g.by===undefined||validGoalDate(g.by)))&&d.plans.every(p=>n(p.a)&&txt(p.name)&&dt(p.date))&&
